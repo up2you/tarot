@@ -7,7 +7,10 @@ import { supabase } from './supabaseClient';
 import { ORACLE_SCENARIOS } from '../constants/oracleScenarios';
 import { ORACLE_POSITIONS, getPositionByKey } from '../constants/oraclePositions';
 import { CardReading } from '../types';
-import { getEasternAttribute, ELEMENT_GENERATES, ELEMENT_CONTROLS } from '../data/easternCardAttributes';
+import {
+    getEasternAttribute,
+    analyzeEasternSpread,
+} from '../data/easternCardAttributes';
 
 // ============================================
 // 類型定義
@@ -266,36 +269,49 @@ export function stripEasternGreeting(text: string): string {
     return result.trim();
 }
 
+const EASTERN_UI_LABELS: Record<string, { header: string; summaryHeader: string; upright: string; reversed: string; fallback: string }> = {
+    'zh-TW': { header: '☯️ 東方智慧視角', summaryHeader: '🕉️ 體用五行・東方歸一總結', upright: '正位', reversed: '逆位', fallback: '此刻氣機正在流轉，靜觀時位之變。' },
+    'zh-CN': { header: '☯️ 东方智慧视角', summaryHeader: '🕉️ 体用五行・东方归一总结', upright: '正位', reversed: '逆位', fallback: '此刻气机正在流转，静观时位之变。' },
+    'en':    { header: '☯️ Eastern Wisdom Lens', summaryHeader: '🕉️ Five Elements & Ti-Yong Synthesis', upright: 'Upright', reversed: 'Reversed', fallback: 'Qi is in quiet transition; observe the timing before acting.' },
+    'ja':    { header: '☯️ 東洋の智慧の視点', summaryHeader: '🕉️ 体用五行・東洋帰一の総括', upright: '正位置', reversed: '逆位置', fallback: 'いま気の流れが動いています。時を見極めて静観しましょう。' },
+    'ko':    { header: '☯️ 동양 지혜의 시선', summaryHeader: '🕉️ 체용 오행 · 동양 귀일 총평', upright: '정위치', reversed: '역위치', fallback: '지금 기운이 흐르고 있습니다. 때를 살피며 고요히 지켜보세요.' },
+};
+
 export const formatEasternReading = (
     cards: (CardReading & { aiImage?: string })[],
     interpretations: Map<string, string>,
     positions: string[],
-    includeSummary: boolean = true
+    includeSummary: boolean = true,
+    language: string = 'zh-TW'
 ): string => {
-    let text = `## ☯️ 東方智慧視角\n\n`;
-
-    // 收集牌面東方屬性（供總結使用）
-    const attrs = cards.map(card => getEasternAttribute(card.card.id)).filter(Boolean);
+    const L = EASTERN_UI_LABELS[language] || EASTERN_UI_LABELS['zh-TW'];
+    let text = `## ${L.header}\n\n`;
 
     cards.forEach((card, idx) => {
         const interp = interpretations.get(`${card.card.id}-${card.isReversed ? 'r' : 'u'}`);
-        const reversedTag = card.isReversed ? '（逆位）' : '（正位）';
+        const reversedTag = card.isReversed ? `（${L.reversed}）` : `（${L.upright}）`;
         const attr = getEasternAttribute(card.card.id);
-        // 東方意象標題（如：過去：孤燈照夜 — 隱士）
-        const imageTitle = attr ? `｜${attr.image}` : '';
-        text += `### ${positions[idx] || card.position}：${card.card.nameZh} ${reversedTag}${imageTitle}\n\n`;
+        // 標註真實易經卦象與五行（如：過去：愚者（正位）｜水雷屯卦・木）
+        const hexBadge = attr ? `｜${attr.hexagram}・${attr.element}` : '';
+        text += `### ${positions[idx] || card.position}：${card.card.nameZh} ${reversedTag}${hexBadge}\n\n`;
+
+        // 附加本牌正逆位易理精義（立刻拉開與西方解讀的本質差異）
+        if (attr && (language === 'zh-TW' || language === 'zh-CN')) {
+            const essence = card.isReversed ? attr.reversedEssence : attr.uprightEssence;
+            text += `> **卦象〔${attr.trigrams}〕**：${essence}\n\n`;
+        }
+
         // 移除冗餘開頭問候（親愛的朋友...）
         const cleaned = interp ? stripEasternGreeting(interp) : '';
-        text += (cleaned || '此刻的能量正在流動中，靜觀其變。') + '\n\n';
+        text += (cleaned || L.fallback) + '\n\n';
         if (idx < cards.length - 1) text += '---\n\n';
     });
 
-    // ☯️ 東方神諭總結（規則式，基於牌面陰陽五行 — 所有用戶皆有）
-    // 若呼叫端會另外追加 AI 總結（VIP），可傳 includeSummary=false 避免重複
+    // ☯️ 東方神諭總結（梅花易數體用五行＋陰陽轉勢＋通關五行）
     if (includeSummary) {
-        const summary = buildEasternOracleSummary(cards, attrs);
+        const summary = buildEasternOracleSummary(cards, positions);
         if (summary) {
-            text += `\n---\n\n### 🕉️ 東方神諭總結\n\n${summary}\n`;
+            text += `\n---\n\n### ${L.summaryHeader}\n\n${summary}\n`;
         }
     }
 
@@ -303,93 +319,61 @@ export const formatEasternReading = (
 };
 
 /**
- * 東方神諭總結（規則式生成）
- * 基於牌面陰陽平衡 + 五行生剋 + 意象貫穿，給出東方風格的收束建議
+ * 東方神諭總結（梅花易數體用五行＋陰陽消長＋通關解方）
+ * 匯出供 App.tsx 在 VIP AI 總結失敗時平滑回退使用，避免重複格式化與字串切割。
  */
-function buildEasternOracleSummary(
+export function buildEasternOracleSummary(
     cards: (CardReading & { aiImage?: string })[],
-    attrs: ReturnType<typeof getEasternAttribute>[]
+    positions?: string[]
 ): string {
     if (cards.length === 0) return '';
 
-    // 陰陽統計
-    const effectiveAttrs = cards.map((card, i) => {
-        const attr = attrs[i];
-        if (!attr) return null;
-        // 逆位時陰陽反轉（陽轉陰、陰轉陽）
-        const yinYang = card.isReversed
-            ? (attr.yinYang === '陽' ? '陰' : '陽')
-            : attr.yinYang;
-        return { ...attr, yinYang, isReversed: card.isReversed };
-    }).filter(Boolean) as { yinYang: string; element: string; hexagram: string; image: string; isReversed: boolean }[];
+    const analysis = analyzeEasternSpread(
+        cards.map((c, idx) => ({
+            cardId: c.card.id,
+            cardName: c.card.nameZh,
+            isReversed: c.isReversed,
+            position: positions?.[idx] || c.position,
+        }))
+    );
+    if (!analysis) return '';
 
-    if (effectiveAttrs.length === 0) return '';
+    const parts: string[] = [];
 
-    const yangCount = effectiveAttrs.filter(a => a.yinYang === '陽').length;
-    const yinCount = effectiveAttrs.length - yangCount;
+    // 1. 陰陽消長與轉勢
+    parts.push(`**陰陽轉勢（陽 ${analysis.yangCount}／陰 ${analysis.yinCount}）**：${analysis.yinYangTrend}`);
 
-    // 陰陽判斷
-    let balanceText: string;
-    if (yangCount > yinCount) {
-        balanceText = '牌面陽氣偏盛，主「動」——外在行動力充足，但需防過剛易折，宜以柔濟剛、以靜制動。';
-    } else if (yinCount > yangCount) {
-        balanceText = '牌面陰氣偏盛，主「靜」——內在感知敏銳，但需防遲滯不前，宜順勢而動、以動破局。';
-    } else {
-        balanceText = '牌面陰陽相濟，動靜得宜——正是「致中和」的狀態，依循本心自然而行即可。';
+    // 2. 梅花易數「體用五行」斷局（多牌特別點出內外生剋）
+    if (analysis.cards.length >= 2) {
+        parts.push(`**體用生剋（${analysis.tiYongRelation}）**：${analysis.tiYongMeaning}`);
     }
 
-    // 五行統計與生剋（以整體分布判斷，非僅相鄰兩兩）
-    const elements = effectiveAttrs.map(a => a.element);
-    const elementCount: Record<string, number> = {};
-    elements.forEach(el => { elementCount[el] = (elementCount[el] || 0) + 1; });
-    const uniqueElements = Object.keys(elementCount).sort();
-
-    let elementText: string;
-    if (uniqueElements.length === 1) {
-        elementText = `牌面五行同屬${uniqueElements[0]}，氣機專一，宜集中精神於一事。`;
-    } else {
-        // 檢查是否存在相生鏈（如木→火→土）
-        const genChain: string[] = [];
-        for (let i = 0; i < uniqueElements.length - 1; i++) {
-            if (ELEMENT_GENERATES[uniqueElements[i]] === uniqueElements[i + 1]) {
-                genChain.push(`${uniqueElements[i]}生${uniqueElements[i + 1]}`);
-            }
-        }
-        // 檢查是否存在相剋
-        const controlPairs: string[] = [];
-        for (let i = 0; i < uniqueElements.length; i++) {
-            for (let j = i + 1; j < uniqueElements.length; j++) {
-                if (ELEMENT_CONTROLS[uniqueElements[i]] === uniqueElements[j]) {
-                    controlPairs.push(`${uniqueElements[i]}剋${uniqueElements[j]}`);
-                } else if (ELEMENT_CONTROLS[uniqueElements[j]] === uniqueElements[i]) {
-                    controlPairs.push(`${uniqueElements[j]}剋${uniqueElements[i]}`);
-                }
-            }
-        }
-
-        const flows: string[] = [...genChain, ...controlPairs];
-        elementText = flows.length > 0
-            ? `牌面五行交會：${uniqueElements.join('、')}。${flows.join('、')}，${controlPairs.length > 0 ? '有制衡亦有生發，氣機不失平衡。' : '氣機相生相續，順勢則通。'}`
-            : `牌面五行：${uniqueElements.join('、')}，各行其道，互不牽制。`;
-        if (elements.includes('水') && elements.includes('火')) {
-            elementText += '水火同現，正是陰陽交濟之象。';
-        }
+    // 3. 整局五行氣機流轉與通關解方
+    const elementSummary = Object.entries(analysis.elementCounts)
+        .map(([el, cnt]) => `${el}×${cnt}`)
+        .join('、');
+    const flowNotes: string[] = [];
+    if (analysis.generatePairs.length > 0) {
+        flowNotes.push(`相生：${analysis.generatePairs.join('、')}`);
     }
+    if (analysis.controlPairs.length > 0) {
+        flowNotes.push(`相剋：${analysis.controlPairs.join('、')}`);
+    }
+    let fiveElLine = `**五行格局（${elementSummary}）**：${flowNotes.length > 0 ? flowNotes.join('；') + '。' : '氣機專一集中，宜專注一事。'}`;
+    if (analysis.mediator) {
+        fiveElLine += `\n\n**通關調候**：局中有「${analysis.mediator.pair}」，宜借【${analysis.mediator.element}】通關——${analysis.mediator.desc}。`;
+    }
+    parts.push(fiveElLine);
 
-    // 意象貫穿（取首末兩張）
-    const firstImg = effectiveAttrs[0]?.image || '';
-    const lastImg = effectiveAttrs[effectiveAttrs.length - 1]?.image || '';
-    const flowText = effectiveAttrs.length >= 2
-        ? `由「${firstImg}」行至「${lastImg}」，象徵此局由起始之象走向收束之勢。`
-        : `此局之象：${firstImg}。`;
+    // 4. 卦象脈絡與心法收束
+    const first = analysis.cards[0];
+    const last = analysis.cards[analysis.cards.length - 1];
+    const trajectory = analysis.cards.length >= 2
+        ? `此局自《${first.attr.hexagram}》（${first.attr.image}）流向《${last.attr.hexagram}》（${last.attr.image}），收束心法在於「${last.attr.taoistPrinciple}」。`
+        : `此局現《${first.attr.hexagram}》（${first.attr.image}），心法在於「${first.attr.taoistPrinciple}」。`;
+    parts.push(trajectory);
 
-    // 逆位提醒
-    const reversedCount = effectiveAttrs.filter(a => a.isReversed).length;
-    const reversedText = reversedCount > 0
-        ? `其中有 ${reversedCount} 張逆位，提示相關面向的氣機受阻或需反轉視角，宜順其勢而調其偏。`
-        : '全數正位，氣機通暢，時機已趨成熟。';
-
-    return `${balanceText}\n\n${elementText}\n\n${flowText}${reversedText}\n\n靜觀此象，不必強求——順應陰陽消長之理，守中致和，則吉凶自明，前路自現。`;
+    return parts.join('\n\n');
 }
 
 /**

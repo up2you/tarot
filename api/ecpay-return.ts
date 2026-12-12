@@ -2,32 +2,29 @@
  * Vercel Serverless Function - 綠界付款結果回調
  * POST /api/ecpay-return
  *
- * 綠界付款完成後會 POST 回此端點（ReturnURL）。
  * 流程：
  * 1. 用 SDK 驗證 CheckMacValue 簽章（防偽造）
  * 2. 確認付款成功（RtnCode == 1）
- * 3. 依 provider_transaction_id 找到 payment_records
- * 4. 完成付款 → 啟用 VIP / 加點數
- * 5. 回傳 "1|OK" 給綠界
+ * 3. 依 provider_transaction_id 找到 pending 訂單並驗證金額
+ * 4. 原子更新狀態 pending → completed（防重試併發重複發放）
+ * 5. 依商品類型啟用 VIP / 加點數 / 解鎖牌面風格
+ * 6. 回傳 "1|OK" 給綠界
  */
 
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
 import { isValidReceivedCheckMacValue } from 'node-ecpay-aio';
 
-// 綠界組態（內聯，避免跨目錄依賴在 Vercel 打包時遺漏）
 const getMerchantConfig = () => ({
   MerchantID: process.env.ECPAY_MERCHANT_ID || '',
   HashKey: process.env.ECPAY_HASH_KEY || '',
   HashIV: process.env.ECPAY_HASH_IV || '',
-  ReturnURL: `${process.env.VITE_SITE_URL || 'https://majorarcana.app'}/api/ecpay-return`,
-  ClientBackURL: `${process.env.VITE_SITE_URL || 'https://majorarcana.app'}/pricing?payment=success`,
 });
+
 const isEcpayConfigured = () => Boolean(
   process.env.ECPAY_MERCHANT_ID && process.env.ECPAY_HASH_KEY && process.env.ECPAY_HASH_IV
 );
 
-// 延遲建立 supabase client（service role key，繞過 RLS 做 DB 寫入）
 const getAdminClient = () => {
   const url = process.env.VITE_SUPABASE_URL || '';
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_SERVICE_ROLE_KEY || '';
@@ -63,6 +60,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const rtnCode = params['RtnCode'];
     const tradeNo = params['MerchantTradeNo'] || '';
     const amount = params['TradeAmt'] ? parseInt(params['TradeAmt'], 10) : null;
+    const itemCategory = params['CustomField2'] || '';
+    const styleId = params['CustomField3'] || '';
 
     if (rtnCode !== '1' && rtnCode !== 1) {
       console.log('[ecpay-return] payment not success, RtnCode:', rtnCode);
@@ -78,7 +77,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       .from('payment_records')
       .select('*')
       .eq('provider_transaction_id', tradeNo)
-      .eq('status', 'pending')
       .maybeSingle();
 
     if (fetchError || !payment) {
@@ -86,28 +84,54 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(200).send('0|Payment record not found');
     }
 
+    // 若已處理過，直接回傳 1|OK（冪等）
+    if (payment.status === 'completed') {
+      return res.status(200).send('1|OK');
+    }
+
     // 4. 金額核對（防竄改）
-    if (amount !== null && amount !== Number(payment.amount)) {
+    if (amount !== null && amount !== Math.round(Number(payment.amount))) {
       console.error('[ecpay-return] amount mismatch:', amount, payment.amount);
       return res.status(200).send('0|Amount mismatch');
     }
 
-    // 5. 完成付款（啟用權限）
-    const { error: updateError } = await supabase
+    // 5. 原子狀態鎖定 pending → completed（防止綠界同時重複回調造成雙重入帳）
+    const { data: locked, error: updateError } = await supabase
       .from('payment_records')
       .update({
         status: 'completed',
         completed_at: new Date().toISOString(),
       })
-      .eq('id', payment.id);
+      .eq('id', payment.id)
+      .eq('status', 'pending')
+      .select('id')
+      .maybeSingle();
 
     if (updateError) {
       console.error('[ecpay-return] update payment failed:', updateError);
       return res.status(500).send('0|Update failed');
     }
+    if (!locked) {
+      return res.status(200).send('1|OK');
+    }
 
-    // 依類型啟用權限
-    if (payment.credits_purchased) {
+    // 6. 依商品類型發放權限
+    if (payment.payment_type === 'card_style' || itemCategory === 'card_style') {
+      if (!styleId) {
+        console.error('[ecpay-return] missing styleId for card_style payment:', payment.id);
+        return res.status(200).send('0|Missing styleId');
+      }
+      const { error: styleErr } = await supabase.rpc('purchase_card_style', {
+        p_user_id: payment.user_id,
+        p_style_id: styleId,
+        p_amount: payment.amount,
+        p_transaction_id: tradeNo,
+      });
+      if (styleErr) {
+        console.error('[ecpay-return] purchase_card_style failed:', styleErr);
+        return res.status(200).send('0|Style unlock failed');
+      }
+    } else if (payment.credits_purchased) {
       const { error: creditError } = await supabase.rpc('purchase_credits', {
         p_user_id: payment.user_id,
         p_credits: payment.credits_purchased,

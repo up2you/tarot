@@ -1,18 +1,51 @@
 /**
  * AI 占卜解讀服務
- * 支援 DeepSeek API (OpenAI 相容格式) - 串流回應版本
+ * 透過伺服器端安全代理 (/api/ai 或 Supabase Edge Function) 呼叫 DeepSeek API，
+ * 支援 SSE 串流（具跨封包緩衝）與非串流回應，前端不持有任何 API Key。
  */
 
 import { CardReading } from "../types";
+import { Capacitor } from '@capacitor/core';
+import { supabase } from './supabaseClient';
+import {
+  analyzeEasternSpread,
+  getEasternAttribute,
+} from '../data/easternCardAttributes';
 
-// 獲取 API Key
-const getApiKey = (): string => {
-  // @ts-ignore - process.env 由 vite.config.ts define 注入
-  const key = process.env.DEEPSEEK_API_KEY || '';
-  return key;
+/**
+ * 取得安全的後端 AI 代理端點：
+ * 1. 若設定 VITE_AI_PROXY_URL（例如 Supabase Edge Function），優先使用
+ * 2. 原生 App (Capacitor) 呼叫正式網域 /api/ai
+ * 3. Web / Vite Dev 使用同源 /api/ai
+ */
+export const getAiProxyUrl = (): string => {
+  const customUrl = import.meta.env.VITE_AI_PROXY_URL?.trim();
+  if (customUrl) return customUrl;
+
+  if (Capacitor.isNativePlatform()) {
+    const siteUrl = (import.meta.env.VITE_SITE_URL || 'https://www.majorarcana.app').replace(/\/$/, '');
+    return `${siteUrl}/api/ai`;
+  }
+
+  return '/api/ai';
 };
 
-const DEEPSEEK_API_URL = 'https://api.deepseek.com/chat/completions';
+/** 組合請求標頭（若已登入則帶入 Supabase JWT 供後端驗證/稽核） */
+export const buildAiProxyHeaders = async (): Promise<Record<string, string>> => {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  try {
+    const { data } = await supabase.auth.getSession();
+    const token = data?.session?.access_token;
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`;
+    }
+  } catch {
+    // 訪客模式無 session，照常呼叫代理
+  }
+  return headers;
+};
 
 // 各語言的角色名稱與語氣指令
 // 注意：style 刻意避免「宮廷/神祕」等誘發文言文的詞彙，改用現代白話導師定位
@@ -26,103 +59,118 @@ const ORACLE_PERSONAS: Record<string, { name: string; lang: string; style: strin
 
 // 簡易 Chat 類別來維持對話狀態 (支援串流)
 export class DeepSeekChat {
-  private messages: { role: string; content: string }[];
-  private apiKey: string;
+  private messages: { role: 'system' | 'user' | 'assistant'; content: string }[];
 
-  constructor(systemPrompt: string, apiKey: string) {
-    this.apiKey = apiKey;
-    this.messages = [{ role: 'system', content: systemPrompt }];
+  constructor(systemPrompt: string, initialHistory?: { role: 'user' | 'assistant'; content: string }[]) {
+    this.messages = [];
+    if (systemPrompt) {
+      this.messages.push({ role: 'system', content: systemPrompt });
+    }
+    if (initialHistory && initialHistory.length > 0) {
+      this.messages.push(...initialHistory);
+    }
   }
 
   // 非串流版本 (用於追問)
   async sendMessage(message: { message: string }): Promise<{ text: string }> {
     this.messages.push({ role: 'user', content: message.message });
 
-    const response = await fetch(DEEPSEEK_API_URL, {
+    const headers = await buildAiProxyHeaders();
+    const response = await fetch(getAiProxyUrl(), {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${this.apiKey}`
-      },
+      headers,
       body: JSON.stringify({
         model: 'deepseek-chat',
         messages: this.messages,
         temperature: 0.8,
-        max_tokens: 4096
-      })
+        max_tokens: 4096,
+        stream: false,
+      }),
     });
 
     if (!response.ok) {
       const errorText = await response.text();
-      throw new Error(`DeepSeek API Error: ${response.status} - ${errorText}`);
+      throw new Error(`AI Proxy Error: ${response.status} - ${errorText}`);
     }
 
     const data = await response.json();
-    const assistantMessage = data.choices[0]?.message?.content || '無法取得回應';
+    const assistantMessage = data.choices?.[0]?.message?.content || '無法取得回應';
     this.messages.push({ role: 'assistant', content: assistantMessage });
 
     return { text: assistantMessage };
   }
 
-  // 串流版本 - 用於首次解讀
+  // 串流版本 - 用於首次解讀與即時追問（具備完整 SSE 行緩衝，避免跨封包斷字）
   async sendMessageStream(
     message: { message: string },
     onChunk: (chunk: string, fullText: string) => void
   ): Promise<{ text: string }> {
     this.messages.push({ role: 'user', content: message.message });
 
-    const response = await fetch(DEEPSEEK_API_URL, {
+    const headers = await buildAiProxyHeaders();
+    const response = await fetch(getAiProxyUrl(), {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${this.apiKey}`
-      },
+      headers,
       body: JSON.stringify({
         model: 'deepseek-chat',
         messages: this.messages,
         temperature: 0.8,
         max_tokens: 4096,
-        stream: true  // 啟用串流
-      })
+        stream: true,
+      }),
     });
 
     if (!response.ok) {
       const errorText = await response.text();
-      throw new Error(`DeepSeek API Error: ${response.status} - ${errorText}`);
+      throw new Error(`AI Proxy Error: ${response.status} - ${errorText}`);
     }
 
     const reader = response.body?.getReader();
     const decoder = new TextDecoder();
     let fullText = '';
+    let lineBuffer = '';
 
     if (!reader) {
       throw new Error('Response body is null');
     }
 
-    // 讀取串流
+    const processLine = (rawLine: string) => {
+      const line = rawLine.trim();
+      if (!line || !line.startsWith('data:')) return;
+      const data = line.slice(5).trim();
+      if (!data || data === '[DONE]') return;
+
+      try {
+        const parsed = JSON.parse(data);
+        const content = parsed.choices?.[0]?.delta?.content || '';
+        if (content) {
+          fullText += content;
+          onChunk(content, fullText);
+        }
+      } catch {
+        // 忽略無法解析的非內容事件
+      }
+    };
+
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
 
-      const chunk = decoder.decode(value, { stream: true });
-      const lines = chunk.split('\n').filter(line => line.trim() !== '');
+      lineBuffer += decoder.decode(value, { stream: true });
+      const lines = lineBuffer.split(/\r?\n/);
+      // 保留最後一行（可能尚未接收完整）到下一輪合併
+      lineBuffer = lines.pop() ?? '';
 
       for (const line of lines) {
-        if (line.startsWith('data: ')) {
-          const data = line.slice(6);
-          if (data === '[DONE]') continue;
+        processLine(line);
+      }
+    }
 
-          try {
-            const parsed = JSON.parse(data);
-            const content = parsed.choices?.[0]?.delta?.content || '';
-            if (content) {
-              fullText += content;
-              onChunk(content, fullText);
-            }
-          } catch (e) {
-            // 忽略解析錯誤
-          }
-        }
+    // 處理串流結束後殘留緩衝
+    lineBuffer += decoder.decode();
+    if (lineBuffer.trim()) {
+      for (const line of lineBuffer.split(/\r?\n/)) {
+        processLine(line);
       }
     }
 
@@ -185,99 +233,119 @@ ${spreadDetails}
 
 // 建立塔羅解讀 session (串流版本)
 export function createTarotSession(userQuestion: string, spread: CardReading[], language: string = 'zh-TW') {
-  const apiKey = getApiKey();
-  if (!apiKey) {
-    throw new Error('DeepSeek API Key not configured');
-  }
-
   const systemPrompt = buildTarotSystemPrompt(userQuestion, spread, language);
-  const chat = new DeepSeekChat(systemPrompt, apiKey);
-
-  return chat;
+  return new DeepSeekChat(systemPrompt);
 }
 
 // ============================================================
-// 🎭 雙透鏡解讀：東方智慧視角
-// 同一牌面，以東方智慧（道家 / 易經 / 陰陽 / 冥想心法）重新詮釋
-// 與西方塔羅原型形成對照，提供更全面的啟示
+// 🎭 雙透鏡解讀：東方智慧視角（易經六十四卦 × 梅花易數體用五行 × 道家時位）
 // ============================================================
 
 export type ReadingLens = 'western' | 'eastern' | 'compare';
 
-// 東方視角的語言標籤
 const EASTERN_LABELS: Record<string, { lens: string; essence: string; guidance: string; closing: string; opening: string }> = {
-  'zh-TW': { lens: '東方智慧視角', essence: '觀象', guidance: '應時', closing: '歸一神諭', opening: '靜下心來，觀照這幅牌景...' },
-  'zh-CN': { lens: '东方智慧视角', essence: '观象', guidance: '应时', closing: '归一神谕', opening: '静下心来，观照这幅牌景...' },
-  'en':    { lens: 'Eastern Wisdom Lens', essence: 'Beholding', guidance: 'Timely Response', closing: 'The Onefold Oracle', opening: 'Still your mind and behold this tableau...' },
-  'ja':    { lens: '東洋の智慧の視点', essence: '観象', guidance: '応時', closing: '帰一の神託', opening: '心を静めて、この景色を観照しましょう...' },
-  'ko':    { lens: '동양 지혜의 시선', essence: '관상', guidance: '응시', closing: '귀일의 신탁', opening: '마음을 가라앉히고 이 장면을 관조하세요...' },
+  'zh-TW': { lens: '東方智慧視角', essence: '觀象定卦', guidance: '應時之道', closing: '歸一神諭', opening: '靜心觀局，先看氣機流轉...' },
+  'zh-CN': { lens: '东方智慧视角', essence: '观象定卦', guidance: '应时之道', closing: '归一神谕', opening: '静心观局，先看气机流转...' },
+  'en':    { lens: 'Eastern Wisdom Lens', essence: 'Hexagram & Qi Reading', guidance: 'Timely Alignment', closing: 'The Onefold Oracle', opening: 'Still the mind and observe how Qi moves through this tableau...' },
+  'ja':    { lens: '東洋の智慧の視点', essence: '観象と卦意', guidance: '応時の道', closing: '帰一の神託', opening: '心を静め、この局面の気の流れを観照しましょう...' },
+  'ko':    { lens: '동양 지혜의 시선', essence: '관상과 괘의', guidance: '응시의 도', closing: '귀일의 신탁', opening: '마음을 가라앉히고 이 판의 기운 흐름을 살펴봅니다...' },
 };
+
+/** 將牌陣轉成精準的易經卦象＋體用五行推演簡報（直接餵給 AI，杜絕萬用套話） */
+function buildEasternAnalysisBrief(
+  cards: Array<{ cardId?: number; cardName: string; isReversed: boolean; position: string }>
+): string {
+  const withIds = cards
+    .filter((c): c is { cardId: number; cardName: string; isReversed: boolean; position: string } => typeof c.cardId === 'number');
+
+  if (withIds.length === 0) return '';
+
+  const analysis = analyzeEasternSpread(withIds);
+  if (!analysis) return '';
+
+  const perCardLines = analysis.cards.map(c => {
+    const posState = c.isReversed ? '逆位（反轉／藏象）' : '正位（當位／顯象）';
+    const essence = c.isReversed ? c.attr.reversedEssence : c.attr.uprightEssence;
+    return `- ${c.position}｜${c.cardName}（${posState}）→ 對應卦象：【${c.attr.hexagram}（${c.attr.trigrams}）】｜陰陽：${c.effectiveYinYang}｜五行：${c.attr.element}｜核心意象：${c.attr.image}｜易理：${essence}｜心法：${c.attr.taoistPrinciple}`;
+  }).join('\n');
+
+  const flowLine = [
+    analysis.generatePairs.length > 0 ? `相生：${analysis.generatePairs.join('、')}` : '無明顯相生',
+    analysis.controlPairs.length > 0 ? `相剋：${analysis.controlPairs.join('、')}` : '無明顯相剋',
+  ].join('；');
+
+  const mediatorLine = analysis.mediator
+    ? `\n- 通關解方（${analysis.mediator.pair}）：取【${analysis.mediator.element}】通關——${analysis.mediator.desc}`
+    : '';
+
+  return `【本局精確易理與梅花易數盤面（請嚴格以此推演，禁止自行亂套未濟卦/潛龍勿用等無關卦名）】
+${perCardLines}
+
+【整局體用五行與陰陽轉勢】
+- 陰陽比例：陽 ${analysis.yangCount} / 陰 ${analysis.yinCount} → ${analysis.yinYangTrend}
+- 體用關係（${analysis.tiYongRelation}）：${analysis.tiYongMeaning}
+- 五行流轉：${flowLine}${mediatorLine}`;
+}
 
 // 建立東方智慧視角的 System Prompt
 export function buildEasternSystemPrompt(userQuestion: string, spread: CardReading[], language: string = 'zh-TW'): string {
   const persona = ORACLE_PERSONAS[language] || ORACLE_PERSONAS['zh-TW'];
   const L = EASTERN_LABELS[persona.locale] || EASTERN_LABELS['zh-TW'];
 
-  const spreadDetails = spread.map(s =>
-    `${s.position}: ${s.card.nameZh} (${s.isReversed ? (persona.locale === 'en' ? 'Reversed' : persona.locale === 'ja' ? '逆位置' : persona.locale === 'ko' ? '역위치' : '逆位') : (persona.locale === 'en' ? 'Upright' : persona.locale === 'ja' ? '正位置' : persona.locale === 'ko' ? '정위치' : '正位')})`
-  ).join('\n');
+  const easternBrief = buildEasternAnalysisBrief(
+    spread.map(s => ({
+      cardId: s.card.id,
+      cardName: s.card.nameZh,
+      isReversed: s.isReversed,
+      position: s.position,
+    }))
+  );
 
-  return `你是一位深諳東方智慧的明師「${persona.name}」，以道家、易經、陰陽五行與禪的思維解讀牌卡。你的解讀不是把西方牌意換上東方名詞，而是**真正以東方的世界觀重新審視此局**：氣機如何流轉、陰陽如何消長、時位如何應對、萬物如何相生相剋。
+  return `你是一位精通易經六十四卦、梅花易數「體用五行」與道家時位智慧的現代明師「${persona.name}」。
+你的任務是**完全跳脫西方塔羅的心理學敘事**，嚴格依據下方已經起好的「卦象＋體用五行盤面」，從東方的「時、位、氣、勢」切入剖析此局。
 
-【當前尋求者問題】 「${userQuestion}」
-【牌陣】
-${spreadDetails}
+【尋求者問題】 「${userQuestion}」
 
-【${L.lens} —— 請嚴格執行】
+${easternBrief}
 
-1. **東方框架（勿用西方心理學結構）**:
-   - 每一張牌以「${L.essence}（觀象）」與「${L.guidance}（應時）」兩個面向解讀，而非西方的「本質/因果」。
-   - ${L.essence}：此牌之「象」——以陰陽、五行、卦象、節氣、山川草木為喻，描述此局的氣機狀態。
-   - ${L.guidance}：面對此象的「應時」之道——順勢而為、守靜致虛、以柔克剛、知止知足等東方心法。
-   - 各牌之間應呈現**氣機的流轉**（如五行生剋、陰陽消長、此消彼長），說明三張牌如何連成一局，而非三張孤立的牌。
+【${L.lens} —— 嚴格規範】
 
-2. **結構分明 (嚴格使用 Markdown)**:
-   - **第一段 (導讀)**: 以「${L.opening}」開頭，引領尋求者入靜。
-   - **單張解讀**: 
-     - 主標題 (h2)：'牌位：意象 —— 牌名 (正位/逆位)'
-     - 副標題 (h3)：僅「${L.essence}」與「${L.guidance}」
+1. **真正做出與西方視角的本質差異**：
+   - 西方塔羅談性格、情緒、投射；**東方視角談「時位是否得當、體用五行是生是剋、氣機往哪裡流、該進還是該守」**。
+   - 每一張牌**必須直接引用上方指定的專屬卦名與上下卦象**（例如《水雷屯卦》《水火既濟卦》），並說明它在此牌位（時位）呈現的生剋關係。
+   - **嚴禁偷懶套用萬用台詞**：除非上方盤面真的出現該卦，否則**禁止隨意寫出「未濟卦」「潛龍勿用」「千里之行始於足下」「禍兮福所倚」等敷衍套話**！
+   - 牌與牌之間必須串起「氣機流轉」與「體用關係（${spread.length >= 2 ? '主體與外勢的相生/相剋/通關' : '本卦陰陽與當下時位'}）」。
+
+2. **結構分明 (嚴格使用 Markdown)**：
+   - **第一段 (定局導讀)**：以「${L.opening}」起頭，一句話點出整局的體用五行格局與陰陽轉勢。
+   - **逐牌推演**：
+     - 主標題 (h2)：'牌位：卦名意象 —— 牌名 (正位/逆位)'
+     - 副標題 (h3)：僅使用「${L.essence}」與「${L.guidance}」
+     - ${L.essence}：以該牌專屬卦象、五行氣質與上下卦象切入，直接回應問題「${userQuestion}」。
+     - ${L.guidance}：給出具體可執行的東方「應時／調候」策略（若盤面有相剋，明確指出如何運用「通關五行」化阻力為助力）。
    - 每張牌之間使用 "---" 分隔。
-   - **結尾神諭**: 使用 "# ${L.closing}：[一句話的主題]" 作為標題，其下 2-3 段給出整個牌局的東方收束總結——陰陽歸位、五行歸衡、給出一個明確的「順應之道」。
+   - **結尾神諭**：使用 "# ${L.closing}：[一句話點破局勢的主題]"，寫 2 段收束：先總結體用五行與陰陽轉勢的結論，最後給出一個清晰具體的「順勢行動處方」。
 
-3. **語氣與語言**:
-   - 用${persona.lang}回答，語氣${persona.style}，帶東方智慧的從容與通透。
-   - **禁止使用文言文或古語**（如「汝」「吾」「之乎者也」「矣」「焉」），用現代白話。
-   - **禁止以「親愛的朋友」等問候語開頭**，直接切入牌象與情境，使解讀精煉有力。
-   - **禁止使用西方心理學詞彙**（如「潛意識」「陰影面」「自我價值」「療癒」「內在小孩」），改用東方語彙（氣機、陰陽、五行、時位、心性、覺察、順應）。
-   - 避免宿命論與恐嚇性語言，強調「調和」「覺察」「順應自然」的正面引導。`;
+3. **語氣與語言**：
+   - 用${persona.lang}現代白話回答，溫暖通透、精煉切題，**嚴禁文言文**（如汝/吾/之乎者也/矣/焉）。
+   - **禁止以「親愛的朋友」等客套問候開頭**，直接切入卦象與局勢。
+   - **禁止使用西方心理學詞彙**（潛意識、陰影面、自我價值、療癒、內在小孩、投射）。`;
 }
 
 // 建立東方視角 session
 export function createEasternTarotSession(userQuestion: string, spread: CardReading[], language: string = 'zh-TW') {
-  const apiKey = getApiKey();
-  if (!apiKey) {
-    throw new Error('DeepSeek API Key not configured');
-  }
-
   const systemPrompt = buildEasternSystemPrompt(userQuestion, spread, language);
-  const chat = new DeepSeekChat(systemPrompt, apiKey);
-
-  return chat;
+  return new DeepSeekChat(systemPrompt);
 }
 
-// 舊版 startTarotSession (保持向後兼容，但現在不再使用)
+// 舊版 startTarotSession (保持向後兼容)
 export async function startTarotSession(
   userQuestion: string,
   spread: CardReading[],
-  isPremium: boolean = false
+  _isPremium: boolean = false
 ) {
-  const apiKey = getApiKey();
-  if (!apiKey) {
-    throw new Error('DeepSeek API Key not configured');
-  }
-
   const systemPrompt = buildTarotSystemPrompt(userQuestion, spread);
-  const chat = new DeepSeekChat(systemPrompt, apiKey);
+  const chat = new DeepSeekChat(systemPrompt);
   const response = await chat.sendMessage({ message: "神諭已降臨，請艾瑟瑞爾揭示真相。" });
 
   return { chat, initialInterpretation: response.text };
@@ -285,16 +353,12 @@ export async function startTarotSession(
 
 /**
  * 混合模式專用：為免費用戶生成 AI 總結
- * 根據用戶的具體問題與模板解釋，生成一段針對性的最終神諭
  */
 export async function generateAISummary(
   userQuestion: string,
   spread: { cardName: string; isReversed: boolean; position: string; interpretation: string }[],
   language: string = 'zh-TW'
 ): Promise<string> {
-  const apiKey = getApiKey();
-  if (!apiKey) return '';
-
   const persona = ORACLE_PERSONAS[language] || ORACLE_PERSONAS['zh-TW'];
   const labels: Record<string, { upright: string; reversed: string; finalOracle: string }> = {
     'zh-TW': { upright: '正位', reversed: '逆位', finalOracle: '艾瑟瑞爾的最終神諭' },
@@ -325,18 +389,17 @@ ${cardDetails}
 6. 總長度約 200 字左右。`;
 
   try {
-    const response = await fetch(DEEPSEEK_API_URL, {
+    const headers = await buildAiProxyHeaders();
+    const response = await fetch(getAiProxyUrl(), {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${apiKey}`
-      },
+      headers,
       body: JSON.stringify({
         model: 'deepseek-chat',
         messages: [{ role: 'user', content: prompt }],
         temperature: 0.7,
-        max_tokens: 1024
-      })
+        max_tokens: 1024,
+        stream: false,
+      }),
     });
 
     if (!response.ok) {
@@ -345,7 +408,7 @@ ${cardDetails}
     }
 
     const data = await response.json();
-    return data.choices[0]?.message?.content || '';
+    return data.choices?.[0]?.message?.content || '';
   } catch (err) {
     console.error('AI Summary Fetch Error:', err);
     return '';
@@ -353,18 +416,14 @@ ${cardDetails}
 }
 
 // ============================================================
-// 🎭 東方智慧視角：混合模式 AI 個人化總結
-// 基於資料庫的東方詮釋 + 使用者的具體問題，生成個人化的東方智慧總結
+// 🎭 東方智慧視角：混合模式 AI 個人化總結（注入真實卦象與體用五行推演）
 // ============================================================
 
 export async function generateEasternSummary(
   userQuestion: string,
-  spread: { cardName: string; isReversed: boolean; position: string; interpretation: string }[],
+  spread: { cardId?: number; cardName: string; isReversed: boolean; position: string; interpretation: string }[],
   language: string = 'zh-TW'
 ): Promise<string> {
-  const apiKey = getApiKey();
-  if (!apiKey) return '';
-
   const persona = ORACLE_PERSONAS[language] || ORACLE_PERSONAS['zh-TW'];
   const closingLabel: Record<string, string> = {
     'zh-TW': '歸一神諭',
@@ -375,40 +434,42 @@ export async function generateEasternSummary(
   };
   const closing = closingLabel[persona.locale] || closingLabel['zh-TW'];
 
-  const cardDetails = spread.map(s =>
-    `${s.position} - ${s.cardName} (${s.isReversed ? (persona.locale === 'en' ? 'Reversed' : persona.locale === 'ja' ? '逆位置' : persona.locale === 'ko' ? '역위치' : '逆位') : (persona.locale === 'en' ? 'Upright' : persona.locale === 'ja' ? '正位置' : persona.locale === 'ko' ? '정위치' : '正位')}) - ${s.interpretation}`
-  ).join('\n\n');
+  const easternBrief = buildEasternAnalysisBrief(spread);
+  const cardDetails = spread.map(s => {
+    const attr = typeof s.cardId === 'number' ? getEasternAttribute(s.cardId) : undefined;
+    const hexTag = attr ? ` [${attr.hexagram}・${attr.element}]` : '';
+    return `${s.position} - ${s.cardName} (${s.isReversed ? '逆位' : '正位'})${hexTag}\n摘要：${s.interpretation.slice(0, 220)}`;
+  }).join('\n\n');
 
-  const prompt = `你是一位深諳東方智慧的明師「${persona.name}」，以道家、易經、陰陽五行與禪的思維收束整個牌局。
-現在有一位尋求者提出了問題：「${userQuestion}」
+  const prompt = `你是一位深諳易經六十四卦、梅花易數體用五行與道家時位心法的明師「${persona.name}」。
+尋求者的問題是：「${userQuestion}」
 
-以下是這次占卜的東方智慧視角解讀（逐牌觀象與應時）：
+${easternBrief}
+
+【本局各牌東方脈絡】
 ${cardDetails}
 
-請以東方智慧的角度，為整個牌局寫一段「${closing}」總結。
+請嚴格依據上方的「體用關係」「陰陽轉勢」「五行生剋（及通關解方）」，為整個牌局寫一段「${closing}」總結。
 要求：
-1. **使用${persona.lang}的白話口語**，溫暖真誠、清楚易懂，絕對不要使用文言文或古語（如「汝」「吾」「之乎者也」）。
-2. **以陰陽五行、氣機流轉的語言收束**——指出此局陰陽如何歸位、五行如何歸衡，而非重複逐牌內容。
-3. **必須正面回答尋求者的問題**，把牌局的東方詮釋轉化為一個明確的「順應之道」（如「順勢而為」「守靜致虛」「以柔克剛」「知止知足」）。
-4. **禁止使用西方心理學詞彙**（潛意識、陰影面、自我價值、療癒、內在小孩等），改用東方語彙（氣機、陰陽、五行、時位、心性、覺察）。
-5. **不要以「親愛的朋友」等問候語開頭**，直接切入主題。
-6. 使用 Markdown 格式。
-7. 結構：先寫 1-2 段深度分析，最後以「# ${closing}：[一句話主題]」作為標題結尾，其下 1 段收束建議。
-8. 總長度約 250-350 字。`;
+1. **使用${persona.lang}的現代白話**，精煉通透、直指核心，嚴禁文言文與「親愛的朋友」開頭。
+2. **緊扣本局算出的體用關係與專屬卦名**——說明為何外勢生體／剋體／耗洩，以及當下該進、該守還是該借「通關五行」轉化，**禁止套用與本局無關的未濟卦／潛龍勿用／千里之行等陳腔濫調**。
+3. **正面回答尋求者的問題「${userQuestion}」**，不要只重複單牌意思，要給出整局綜合判斷與 1 個具體可執行的「應時行動」。
+4. **禁止使用西方心理學詞彙**（潛意識、陰影面、自我價值、療癒、內在小孩）。
+5. 使用 Markdown 格式：先寫 1-2 段整局體用五行剖析，最後以「# ${closing}：[一句話點破局勢的主題]」結尾並附 1 段具體應時建議。
+6. 總長度約 250-350 字。`;
 
   try {
-    const response = await fetch(DEEPSEEK_API_URL, {
+    const headers = await buildAiProxyHeaders();
+    const response = await fetch(getAiProxyUrl(), {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${apiKey}`
-      },
+      headers,
       body: JSON.stringify({
         model: 'deepseek-chat',
         messages: [{ role: 'user', content: prompt }],
         temperature: 0.7,
-        max_tokens: 1024
-      })
+        max_tokens: 1024,
+        stream: false,
+      }),
     });
 
     if (!response.ok) {
@@ -417,7 +478,7 @@ ${cardDetails}
     }
 
     const data = await response.json();
-    return data.choices[0]?.message?.content || '';
+    return data.choices?.[0]?.message?.content || '';
   } catch (err) {
     console.error('Eastern Summary Fetch Error:', err);
     return '';

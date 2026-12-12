@@ -78,7 +78,7 @@ const AuthForm: React.FC<AuthFormProps> = ({ onSuccess }) => {
 
   return (
     <div className="w-full max-w-md mx-auto baroque-border-outer bg-black/90 p-12 rounded-[3rem] gold-glow-heavy animate-fade-in relative overflow-hidden">
-      <div className="absolute inset-0 opacity-10 bg-[url('https://www.transparenttextures.com/patterns/damask.png')] pointer-events-none"></div>
+      <div className="absolute inset-0 opacity-10 mystic-diamond-pattern pointer-events-none"></div>
 
       <div className="relative z-10 text-center">
         <h2 className="text-3xl font-cinzel text-[#d4af37] mb-8 tracking-[0.3em] font-black uppercase">

@@ -1,15 +1,11 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AppState, CardReading, ChatMessage, User, AppTheme } from './types';
 import { MAJOR_ARCANA, SPREADS, CARD_BACK_IMAGE } from './constants';
 import TarotCard from './components/TarotCard';
 import AuthPage from './components/AuthPage';
 import { getSupabaseUser, getSupabaseUserProfile, onSupabaseAuthStateChange } from './services/supabaseAuthService';
-import CardManager from './components/CardManager';
-import HistoryPanel from './components/HistoryPanel';
 import SpreadSelector from './components/SpreadSelector';
-import CelticCrossLayout from './components/CelticCrossLayout';
-import YearlyLayout from './components/YearlyLayout';
 import MobileCardViewer from './components/MobileCardViewer';
 import SettingsMenu from './components/SettingsMenu';
 import ThemeEffects from './components/ThemeEffects';
@@ -19,18 +15,15 @@ import { useCardStyle } from './hooks/useCardStyle';
 import { useThemedSounds } from './components/SoundManager';
 import { createTarotSession, createEasternTarotSession, DeepSeekChat, generateAISummary, generateEasternSummary, ReadingLens } from './services/geminiService';
 import { generateThemedCardArt, isThemeComplete, getCachedArt } from './services/imageService';
-import { initMobileApp, hapticFeedback, hapticNotification } from './services/mobileService';
+import { initMobileApp, setBackButtonHandler, hapticFeedback, hapticNotification } from './services/mobileService';
 import { saveReading } from './services/historyService';
 import { checkFreeQuota, consumeFreeReading } from './services/userService';
-import { generateFreeReading, getBatchEasternInterpretations, formatEasternReading } from './services/oracleService';
+import { generateFreeReading, getBatchEasternInterpretations, formatEasternReading, buildEasternOracleSummary } from './services/oracleService';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 import { toPng } from 'html-to-image';
 import ShareCardPreview from './components/ShareCardPreview';
 import UpgradeModal from './components/UpgradeModal';
-import UserProfilePage from './components/UserProfilePage';
-import CardStyleShop from './components/CardStyleShop';
-import PricingPage from './components/PricingPage';
 import { SUPPORTED_LANGUAGES } from './hooks/i18n';
 import { useToast } from './components/Toast';
 import { detectScenario, mapPositionToKey } from './services/scenarioDetection';
@@ -38,6 +31,15 @@ import { getGuestRemaining, consumeGuestQuota, GUEST_DAILY_QUOTA_LIMIT } from '.
 import { useAnimationSettings } from './hooks/useAnimationSettings';
 import RitualShuffle from './components/RitualShuffle';
 import DailyCard from './components/DailyCard';
+
+// ⚡ 次要頁面與進階牌陣懶載入（減少首屏 JS 載入體積）
+const CardManager = lazy(() => import('./components/CardManager'));
+const HistoryPanel = lazy(() => import('./components/HistoryPanel'));
+const CelticCrossLayout = lazy(() => import('./components/CelticCrossLayout'));
+const YearlyLayout = lazy(() => import('./components/YearlyLayout'));
+const UserProfilePage = lazy(() => import('./components/UserProfilePage'));
+const CardStyleShop = lazy(() => import('./components/CardStyleShop'));
+const PricingPage = lazy(() => import('./components/PricingPage'));
 
 const App: React.FC = () => {
   const { t, i18n } = useTranslation();
@@ -136,6 +138,31 @@ const App: React.FC = () => {
     }
   }, [getBackImageUrl]);
 
+  // 📱 初始化 Capacitor 原生行動端功能（狀態列、啟動畫面、返回鍵）
+  useEffect(() => {
+    initMobileApp();
+  }, []);
+
+  // 📱 註冊 Android 硬體返回鍵的 App 內部導航處理
+  useEffect(() => {
+    setBackButtonHandler(() => {
+      if (showLanguageMenu) { setShowLanguageMenu(false); return true; }
+      if (showUpgradeModal) { setShowUpgradeModal(false); return true; }
+      if (showHistory) { setShowHistory(false); return true; }
+      if (showManager) { setShowManager(false); return true; }
+      if (currentPage !== 'main') {
+        setCurrentPage(currentPage === 'profile' ? 'main' : previousPage);
+        return true;
+      }
+      if (appState === AppState.SELECT_SPREAD) {
+        setAppState(AppState.WELCOME);
+        return true;
+      }
+      return false;
+    });
+    return () => setBackButtonHandler(null);
+  }, [showLanguageMenu, showUpgradeModal, showHistory, showManager, currentPage, previousPage, appState]);
+
   // 監聽視窗大小變化
   useEffect(() => {
     const handleResize = () => {
@@ -224,15 +251,13 @@ const App: React.FC = () => {
     }
 
     if (hasMessages && isInReading && !aiChat) {
-      // 重建 DeepSeekChat（還原對話歷史，讓追問與接續對話可運作）
+      // 重建 DeepSeekChat（透過安全代理，正確將 'model' 角色對應為 'assistant'）
       try {
-        const apiKey = (() => { try { return (process as any).env?.DEEPSEEK_API_KEY || ''; } catch { return ''; } })();
-        const chat = new DeepSeekChat('', apiKey || '');
-        // 將保存的訊息灌回（system 由 sendMessage 前的 messages 組成）
-        (chat as any).messages = [
-          { role: 'system', content: '' },
-          ...(s.messages as ChatMessage[]).map(m => ({ role: m.role, content: m.text })),
-        ];
+        const restoredHistory = (s.messages as ChatMessage[]).map(m => ({
+          role: (m.role === 'model' ? 'assistant' : 'user') as 'user' | 'assistant',
+          content: m.text,
+        }));
+        const chat = new DeepSeekChat('', restoredHistory);
         setAiChat(chat);
       } catch (e) {
         console.warn('[Session] 重建 AI 會話失敗（僅顯示解讀）:', e);
@@ -287,7 +312,7 @@ const App: React.FC = () => {
           email: authUser.email,
           displayName: profile?.display_name || authUser.email.split('@')[0],
           isVip: profile?.subscription_type ? ['monthly', 'yearly', 'lifetime'].includes(profile.subscription_type) : false,
-          freeReadingsRemaining: 3 - (profile?.credits_balance || 0),
+          freeReadingsRemaining: Math.max(0, 3 - (profile?.free_readings_used || 0)),
           theme: AppTheme.BAROQUE,
           provider: 'google',
           joinedDate: new Date(authUser.created_at).getTime(),
@@ -360,7 +385,7 @@ const App: React.FC = () => {
         email: supabaseUser.email,
         displayName: profile?.display_name || supabaseUser.email.split('@')[0],
         isVip: profile?.subscription_type ? ['monthly', 'yearly', 'lifetime'].includes(profile.subscription_type) : false,
-        freeReadingsRemaining: 3 - (profile?.credits_balance || 0),
+        freeReadingsRemaining: Math.max(0, 3 - (profile?.free_readings_used || 0)),
         theme: AppTheme.BAROQUE,
         provider: 'google', // Supabase 認證視為 Google 類型
         joinedDate: new Date(supabaseUser.created_at).getTime(),
@@ -448,7 +473,12 @@ const App: React.FC = () => {
     }
 
     const cardCount = spreadDef.positions.length;
-    const shuffled = [...MAJOR_ARCANA].sort(() => Math.random() - 0.5);
+    // Fisher-Yates 無偏差洗牌演算法
+    const shuffled = [...MAJOR_ARCANA];
+    for (let i = shuffled.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    }
     const selected = shuffled.slice(0, cardCount).map((card, index) => ({
       card,
       isReversed: Math.random() > 0.7,
@@ -699,18 +729,16 @@ const App: React.FC = () => {
           );
           setEasternReading(fullText);
         } else {
-          // 2. 組合資料庫東方解讀（VIP 稍後用 AI 總結取代規則總結）
+          // 2. 組合資料庫東方解讀（VIP 稍後以 AI 體用五行總結取代規則總結）
           const isVip = Boolean(currentUser?.isVip);
-          const ruleSummary = isVip
-            ? formatEasternReading(spread, easternMap, positions, true).split('### 🕉️ 東方神諭總結')[1] || ''
-            : '';
-          let easternText = formatEasternReading(spread, easternMap, positions, !isVip);
+          let easternText = formatEasternReading(spread, easternMap, positions, !isVip, i18n.language);
 
-          // 3. VIP：AI 個人化東方神諭總結（取代規則式；失敗則補回規則式）
+          // 3. VIP：AI 個人化東方神諭總結（傳入 cardId 以注入精準卦象與體用五行；失敗則平順回退規則總結）
           if (isVip) {
             const aiSummary = await generateEasternSummary(
               question,
               spread.map((s, idx) => ({
+                cardId: s.card.id,
                 cardName: s.card.nameZh,
                 isReversed: s.isReversed,
                 position: positions[idx] || s.position,
@@ -720,8 +748,11 @@ const App: React.FC = () => {
             );
             if (aiSummary) {
               easternText += '\n\n---\n\n' + aiSummary;
-            } else if (ruleSummary) {
-              easternText += '\n\n---\n\n### 🕉️ 東方神諭總結' + ruleSummary;
+            } else {
+              const fallbackSummary = buildEasternOracleSummary(spread, positions);
+              if (fallbackSummary) {
+                easternText += '\n\n---\n\n### 🕉️ 體用五行・東方歸一總結\n\n' + fallbackSummary;
+              }
             }
           }
 
@@ -1020,8 +1051,11 @@ const App: React.FC = () => {
       {/* 漢堡設定選單 */}
       <SettingsMenu />
 
-      {/* 語言切換器 - 右上角 */}
-      <div className="fixed top-6 right-6 z-[100]">
+      {/* 語言切換器 - 右上角（支援 Android/iOS 安全區邊距） */}
+      <div
+        className="fixed right-6 z-[100]"
+        style={{ top: 'calc(1.5rem + env(safe-area-inset-top, 0px))' }}
+      >
         <div className="relative">
           <button
             onClick={() => setShowLanguageMenu(!showLanguageMenu)}
@@ -1058,11 +1092,21 @@ const App: React.FC = () => {
       {showUpgradeModal && (
         <UpgradeModal
           onClose={() => setShowUpgradeModal(false)}
+          onUpgrade={() => {
+            setShowUpgradeModal(false);
+            setPreviousPage('main');
+            setCurrentPage('pricing');
+          }}
           remainingQuota={currentUser?.freeReadingsRemaining || 0}
         />
       )}
 
-      {/* 🆕 頁面切換 */}
+      {/* 🆕 頁面切換（搭配 Suspense 懶載入） */}
+      <Suspense fallback={
+        <div className="min-h-[60vh] flex items-center justify-center">
+          <div className="w-10 h-10 border-2 border-[#d4af37]/30 border-t-[#d4af37] rounded-full animate-spin" />
+        </div>
+      }>
       {currentPage === 'profile' && (
         <UserProfilePage
           onClose={() => setCurrentPage('main')}
@@ -1087,6 +1131,7 @@ const App: React.FC = () => {
           onClose={() => setCurrentPage(previousPage)}
         />
       )}
+      </Suspense>
 
       {currentPage === 'main' && appState === AppState.AUTH && (
         <AuthPage onAuthSuccess={handleSupabaseAuthSuccess} onGuestMode={handleGuestMode} />
@@ -1245,8 +1290,8 @@ const App: React.FC = () => {
 
           {/* 凱爾特十字 VIP 推廣區塊 */}
           <div className="mt-12 divine-vessel p-8 md:p-12 relative overflow-hidden">
-            {/* 背景裝飾 */}
-            <div className="absolute inset-0 opacity-5 bg-[url('https://www.transparenttextures.com/patterns/diamond-upholstery.png')]"></div>
+            {/* 背景裝飾（離線可用純 CSS 紋理） */}
+            <div className="absolute inset-0 opacity-5 mystic-diamond-pattern"></div>
 
             <div className="relative z-10">
               <div className="flex items-center justify-between mb-6">
@@ -1316,15 +1361,19 @@ const App: React.FC = () => {
       )}
 
       {showManager && currentUser && (
-        <CardManager
-          user={currentUser}
-          onClose={() => setShowManager(false)}
-          onAssetsChanged={refreshAssets}
-        />
+        <Suspense fallback={null}>
+          <CardManager
+            user={currentUser}
+            onClose={() => setShowManager(false)}
+            onAssetsChanged={refreshAssets}
+          />
+        </Suspense>
       )}
 
       {showHistory && (
-        <HistoryPanel onClose={() => setShowHistory(false)} />
+        <Suspense fallback={null}>
+          <HistoryPanel onClose={() => setShowHistory(false)} />
+        </Suspense>
       )}
 
       {currentPage === 'main' && appState === AppState.SHUFFLING && (
@@ -1400,34 +1449,38 @@ const App: React.FC = () => {
             />
           ) : selectedSpreadId === 'celtic_cross' ? (
             /* 凱爾特十字特殊佈局 (桌面版或 Grid 模式) */
-            <CelticCrossLayout
-              spread={spread.map(s => ({
-                ...s,
-                position: t(`spreads:positions.${s.positionId}`, s.position),
-                card: {
-                  ...s.card,
-                  nameZh: t(`cards:cards.${s.card.id}.name`, s.card.nameZh)
-                }
-              }))}
-              isFlipped={isFlipped}
-              onFlipCard={flipCard}
-              cardBackImage={getBackImageUrl() || cardBackImage}
-            />
+            <Suspense fallback={<div className="py-12 text-[#d4af37]/60 font-cinzel">Loading...</div>}>
+              <CelticCrossLayout
+                spread={spread.map(s => ({
+                  ...s,
+                  position: t(`spreads:positions.${s.positionId}`, s.position),
+                  card: {
+                    ...s.card,
+                    nameZh: t(`cards:cards.${s.card.id}.name`, s.card.nameZh)
+                  }
+                }))}
+                isFlipped={isFlipped}
+                onFlipCard={flipCard}
+                cardBackImage={getBackImageUrl() || cardBackImage}
+              />
+            </Suspense>
           ) : selectedSpreadId === 'yearly' ? (
             /* 年度運勢特殊佈局 */
-            <YearlyLayout
-              spread={spread.map(s => ({
-                ...s,
-                position: t(`spreads:positions.${s.positionId}`, s.position),
-                card: {
-                  ...s.card,
-                  nameZh: t(`cards:cards.${s.card.id}.name`, s.card.nameZh)
-                }
-              }))}
-              isFlipped={isFlipped}
-              onFlipCard={flipCard}
-              cardBackImage={getBackImageUrl() || cardBackImage}
-            />
+            <Suspense fallback={<div className="py-12 text-[#d4af37]/60 font-cinzel">Loading...</div>}>
+              <YearlyLayout
+                spread={spread.map(s => ({
+                  ...s,
+                  position: t(`spreads:positions.${s.positionId}`, s.position),
+                  card: {
+                    ...s.card,
+                    nameZh: t(`cards:cards.${s.card.id}.name`, s.card.nameZh)
+                  }
+                }))}
+                isFlipped={isFlipped}
+                onFlipCard={flipCard}
+                cardBackImage={getBackImageUrl() || cardBackImage}
+              />
+            </Suspense>
           ) : (
             /* 預設格子佈局 */
             <div className={`grid gap-4 md:gap-10 w-full min-h-[300px] md:min-h-[400px] mb-2 pt-12 md:pt-0 justify-items-center ${spread.length <= 3 ? 'grid-cols-3' :

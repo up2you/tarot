@@ -4,8 +4,7 @@
 
 import { supabase } from './supabaseClient';
 import { MAJOR_ARCANA } from '../constants';
-
-const DEEPSEEK_API_URL = 'https://api.deepseek.com/chat/completions';
+import { getAiProxyUrl, buildAiProxyHeaders } from './geminiService';
 
 // 各語言的導師 persona（與 geminiService 一致）
 const FOLLOWUP_PERSONAS: Record<string, { name: string; lang: string; style: string }> = {
@@ -14,12 +13,6 @@ const FOLLOWUP_PERSONAS: Record<string, { name: string; lang: string; style: str
   'en':    { name: 'Aetheriel', lang: 'English', style: 'warm, sincere, wise and insightful modern tarot guide speaking in plain language' },
   'ja':    { name: 'エーセリエル', lang: '日本語', style: '温かく誠実で、知恵と洞察に満ちた現代のタロットガイド。平易な口語で' },
   'ko':    { name: '에테리엘', lang: '한국어', style: '따뜻하고 진실하며 지혜와 통찰이 있는 현대 타로 가이드. 쉬운 구어체로' },
-};
-
-// 取得 API Key（由 vite.config.ts define 注入）
-const getApiKey = (): string => {
-  // @ts-ignore - process.env 由 vite.config.ts define 注入
-  return process.env.DEEPSEEK_API_KEY || '';
 };
 
 // ============================================
@@ -414,13 +407,6 @@ export const generateFollowupAnswer = async (
     previousFollowups: Followup[],
     language: string = 'zh-TW'
 ): Promise<string> => {
-    const apiKey = getApiKey();
-    if (!apiKey) {
-        return language === 'zh-TW' || language === 'zh-CN'
-            ? '抱歉，AI 服務暫時無法使用，請稍後再試。'
-            : 'Sorry, the AI service is temporarily unavailable. Please try again later.';
-    }
-
     const persona = FOLLOWUP_PERSONAS[language] || FOLLOWUP_PERSONAS['zh-TW'];
 
     // 牌面描述
@@ -460,17 +446,16 @@ ${followupQuestion}
 6. 結尾給出一個具體的建議或行動方向。`;
 
     try {
-        const response = await fetch(DEEPSEEK_API_URL, {
+        const headers = await buildAiProxyHeaders();
+        const response = await fetch(getAiProxyUrl(), {
             method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${apiKey}`
-            },
+            headers,
             body: JSON.stringify({
                 model: 'deepseek-chat',
                 messages: [{ role: 'user', content: prompt }],
                 temperature: 0.8,
-                max_tokens: 1024
+                max_tokens: 1024,
+                stream: false,
             })
         });
 

@@ -5,11 +5,11 @@ const config: CapacitorConfig = {
   appName: 'Aetheris Tarot',
   webDir: 'dist',
 
-  // Server settings for development
+  // Server settings
   server: {
     // Use this for live reload during development
     // url: 'http://localhost:3000',
-    cleartext: true,
+    cleartext: false,
     androidScheme: 'https'
   },
 
@@ -24,7 +24,7 @@ const config: CapacitorConfig = {
   // Android specific settings
   android: {
     backgroundColor: '#050505',
-    allowMixedContent: true,
+    allowMixedContent: false,
     captureInput: true,
     webContentsDebuggingEnabled: false // Set to true for development
   },

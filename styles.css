@@ -434,10 +434,33 @@ body {
 .craquelure-overlay {
   position: absolute;
   inset: 0;
-  background-image: url('https://www.transparenttextures.com/patterns/crackle-glaze.png');
-  opacity: 0.3;
+  /* 純 CSS 細緻紋理，離線可用且不會在 html-to-image 截圖時觸發外部 CORS 錯誤 */
+  background-image:
+    radial-gradient(rgba(212, 175, 55, 0.08) 1px, transparent 1px),
+    linear-gradient(135deg, rgba(255, 255, 255, 0.03) 25%, transparent 25%, transparent 50%, rgba(255, 255, 255, 0.03) 50%, rgba(255, 255, 255, 0.03) 75%, transparent 75%);
+  background-size: 16px 16px, 24px 24px;
+  opacity: 0.35;
   pointer-events: none;
-  mix-blend-mode: multiply;
+  mix-blend-mode: overlay;
+}
+
+/* 純 CSS 巴洛克菱格紋理（取代外部 transparenttextures.com CDN） */
+.mystic-diamond-pattern {
+  background-image:
+    linear-gradient(45deg, rgba(212, 175, 55, 0.16) 25%, transparent 25%),
+    linear-gradient(-45deg, rgba(212, 175, 55, 0.16) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgba(212, 175, 55, 0.16) 75%),
+    linear-gradient(-45deg, transparent 75%, rgba(212, 175, 55, 0.16) 75%);
+  background-size: 24px 24px;
+  background-position: 0 0, 0 12px, 12px -12px, -12px 0;
+}
+
+/* Android 15/16 Edge-to-Edge 與 iOS 安全區適配 */
+body {
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
 }
 
 .prose-mystic {

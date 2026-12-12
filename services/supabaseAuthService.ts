@@ -23,6 +23,7 @@ export interface SupabaseUserProfile {
     subscription_type: string;
     subscription_expires_at: string | null;
     credits_balance: number;
+    free_readings_used?: number;
     active_card_style: string;
     total_readings_count?: number; // 累計占卜總次數
     created_at: string;
@@ -267,6 +268,15 @@ export const supabaseSignInWithMagicLink = async (email: string): Promise<AuthRe
 export const supabaseSignOut = async (): Promise<AuthResult> => {
     try {
         const { error } = await supabase.auth.signOut();
+
+        // 無論遠端結果如何，都清除本地會話快取，避免重載後自動回填舊帳號
+        try {
+            sessionStorage.removeItem('ethereal_user');
+            sessionStorage.removeItem('aetheris_reading_session_v1');
+            localStorage.removeItem('aetheris_guest');
+        } catch {
+            // ignore storage errors
+        }
 
         if (error) {
             return { success: false, message: '登出失敗' };

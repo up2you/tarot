@@ -23,11 +23,25 @@ export const getPlatform = (): 'ios' | 'android' | 'web' => {
     return Capacitor.getPlatform() as 'ios' | 'android' | 'web';
 };
 
+let mobileInitialized = false;
+let backButtonHandler: (() => boolean) | null = null;
+
+/**
+ * 註冊自訂 Android 返回鍵攔截器（回傳 true 表示已處理，不需最小化 App）
+ */
+export const setBackButtonHandler = (handler: (() => boolean) | null): void => {
+    backButtonHandler = handler;
+};
+
 /**
  * 初始化移動端設定
  */
-export const initMobileApp = async (): Promise<void> => {
-    if (!isNativePlatform()) return;
+export const initMobileApp = async (onBackButton?: () => boolean): Promise<void> => {
+    if (onBackButton) {
+        backButtonHandler = onBackButton;
+    }
+    if (!isNativePlatform() || mobileInitialized) return;
+    mobileInitialized = true;
 
     try {
         // 設定狀態列
@@ -41,8 +55,11 @@ export const initMobileApp = async (): Promise<void> => {
             });
         }, 100);
 
-        // 監聽返回鍵 (Android)
+        // 監聽返回鍵 (Android)：優先交由 App 內部頁面／彈窗處理
         App.addListener('backButton', ({ canGoBack }) => {
+            if (backButtonHandler && backButtonHandler()) {
+                return;
+            }
             if (canGoBack) {
                 window.history.back();
             } else {
@@ -51,9 +68,11 @@ export const initMobileApp = async (): Promise<void> => {
             }
         });
 
-        // 監聯應用狀態變化
+        // 監聽應用狀態變化
         App.addListener('appStateChange', ({ isActive }) => {
-            console.debug('App state changed. Is active:', isActive);
+            if (isActive) {
+                StatusBar.setStyle({ style: Style.Dark }).catch(() => {});
+            }
         });
 
     } catch (error) {

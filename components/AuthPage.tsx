@@ -16,6 +16,7 @@ import { CosmicBackground } from './tarot/CosmicBackground';
 import { TarotLogo } from './tarot/TarotLogo';
 import { TarotCardsDisplay } from './tarot/TarotCard';
 import { LoginCard } from './auth/LoginCard';
+import LegalModal, { LegalDocType } from './LegalModal';
 import { LanguageSelector } from './auth/LanguageSelector';
 
 const LANGUAGE_OPTIONS = [
@@ -44,6 +45,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onAuthSuccess, initialMode =
     const [displayName, setDisplayName] = useState('');
     const [isLoading, setIsLoading] = useState(false);
     const [message, setMessage] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
+    const [legalDoc, setLegalDoc] = useState<LegalDocType | null>(null);
 
     const changeLanguage = (code: string) => {
         i18n.changeLanguage(code);
@@ -215,7 +217,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onAuthSuccess, initialMode =
                     </div>
 
                     {/* 右側：登入 Card Shell (Col 5 on LG) */}
-                    <div className="lg:col-span-5 flex justify-center items-center w-full py-2">
+                    <div className="lg:col-span-5 flex flex-col justify-center items-center w-full py-2">
                         <LoginCard
                             mode={mode}
                             setMode={setMode}
@@ -252,8 +254,33 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onAuthSuccess, initialMode =
                 </div>
             </main>
 
-            {/* 頁尾留白 */}
-            <footer className="relative z-10 w-full py-2" />
+            {/* 頁尾：服務條款與隱私權政策（可點擊查閱） */}
+            <footer className="relative z-10 w-full py-4 text-center text-xs text-gray-400">
+                <span>{i18n.language === 'en' ? 'By continuing, you agree to our ' : '登入即表示您同意我們的 '}</span>
+                <button
+                    type="button"
+                    onClick={() => setLegalDoc('terms')}
+                    className="text-[#d4af37]/80 hover:text-[#f3e5ab] underline underline-offset-2 mx-1 cursor-pointer"
+                >
+                    {i18n.language === 'en' ? 'Terms of Service' : '服務條款'}
+                </button>
+                <span>{i18n.language === 'en' ? 'and' : '與'}</span>
+                <button
+                    type="button"
+                    onClick={() => setLegalDoc('privacy')}
+                    className="text-[#d4af37]/80 hover:text-[#f3e5ab] underline underline-offset-2 mx-1 cursor-pointer"
+                >
+                    {i18n.language === 'en' ? 'Privacy Policy' : '隱私權政策'}
+                </button>
+            </footer>
+
+            {legalDoc && (
+                <LegalModal
+                    type={legalDoc}
+                    onClose={() => setLegalDoc(null)}
+                    onSwitchType={(next) => setLegalDoc(next)}
+                />
+            )}
         </div>
     );
 };

@@ -178,28 +178,42 @@ export const useReading = async (userId: string): Promise<{ success: boolean; me
 
         // VIP 用戶不扣點數
         if (access.is_vip) {
-            // 只增加使用次數統計
-            await supabase
-                .from('user_profiles')
-                .update({
-                    total_readings: supabase.rpc('increment', { x: 1 }),
-                    updated_at: new Date().toISOString()
-                })
-                .eq('user_id', userId);
+            // 使用原子 RPC 遞增使用次數，若尚未部署該 RPC 則回退為讀後更新
+            const { error: rpcErr } = await supabase.rpc('increment_user_reading_usage', {
+                p_user_id: userId,
+                p_consume_free: false,
+            });
+            if (rpcErr) {
+                const sub = await getUserSubscription(userId);
+                await supabase
+                    .from('user_profiles')
+                    .update({
+                        total_readings: (sub?.total_readings || 0) + 1,
+                        updated_at: new Date().toISOString(),
+                    })
+                    .eq('user_id', userId);
+            }
 
             return { success: true, message: 'VIP 無限使用' };
         }
 
         // 優先使用免費次數
         if (access.free_readings_remaining > 0) {
-            await supabase
-                .from('user_profiles')
-                .update({
-                    free_readings_used: supabase.rpc('increment', { x: 1 }),
-                    total_readings: supabase.rpc('increment', { x: 1 }),
-                    updated_at: new Date().toISOString()
-                })
-                .eq('user_id', userId);
+            const { error: rpcErr } = await supabase.rpc('increment_user_reading_usage', {
+                p_user_id: userId,
+                p_consume_free: true,
+            });
+            if (rpcErr) {
+                const sub = await getUserSubscription(userId);
+                await supabase
+                    .from('user_profiles')
+                    .update({
+                        free_readings_used: (sub?.free_readings_used || 0) + 1,
+                        total_readings: (sub?.total_readings || 0) + 1,
+                        updated_at: new Date().toISOString(),
+                    })
+                    .eq('user_id', userId);
+            }
 
             return {
                 success: true,

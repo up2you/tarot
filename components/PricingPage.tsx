@@ -15,6 +15,7 @@ import {
     UserSubscription,
 } from '../services/subscriptionService';
 import { supabase } from '../services/supabaseClient';
+import { isNativePlatform } from '../services/mobileService';
 
 interface PricingPageProps {
     onPurchase?: (planType: string) => void;
@@ -72,6 +73,15 @@ const PricingPage: React.FC<PricingPageProps> = ({ onPurchase, onClose }) => {
     const handlePurchase = async (planType: string) => {
         setSelectedPlan(planType);
         setMessage(null);
+
+        // 原生 App（Google Play / App Store）不可導向第三方網頁金流（符合商店政策）
+        if (isNativePlatform()) {
+            setMessage({
+                type: 'error',
+                text: '行動端 App 訂閱正在整合 Google Play / App Store 官方內購，目前可先至網頁版 majorarcana.app 升級並同步權益。',
+            });
+            return;
+        }
 
         // 取得登入用戶
         const { data: { user } } = await supabase.auth.getUser();

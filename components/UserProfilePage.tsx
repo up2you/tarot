@@ -18,6 +18,7 @@ import {
 } from '../services/cardStyleService';
 import { getUserReadings, Reading } from '../services/followUpService';
 import { formatSubscriptionStatus, getUserSubscription } from '../services/subscriptionService';
+import LegalModal, { LegalDocType } from './LegalModal';
 
 interface UserProfilePageProps {
     onClose?: () => void;
@@ -31,6 +32,10 @@ const UserProfilePage: React.FC<UserProfilePageProps> = ({ onClose, onNavigate }
     const [recentReadings, setRecentReadings] = useState<Reading[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [activeTab, setActiveTab] = useState<'overview' | 'styles' | 'history'>('overview');
+    const [legalDoc, setLegalDoc] = useState<LegalDocType | null>(null);
+    const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+    const [isDeletingAccount, setIsDeletingAccount] = useState(false);
+    const [deleteFeedback, setDeleteFeedback] = useState<string | null>(null);
 
     useEffect(() => {
         loadData();
@@ -91,7 +96,37 @@ const UserProfilePage: React.FC<UserProfilePageProps> = ({ onClose, onNavigate }
 
     const handleLogout = async () => {
         await supabaseSignOut();
+        sessionStorage.removeItem('ethereal_user');
+        sessionStorage.removeItem('aetheris_reading_session_v1');
+        localStorage.removeItem('aetheris_guest');
         window.location.reload();
+    };
+
+    const handleDeleteAccount = async () => {
+        setIsDeletingAccount(true);
+        setDeleteFeedback(null);
+        try {
+            const { error } = await supabase.rpc('delete_my_account');
+            if (error) {
+                console.error('[UserProfilePage] delete_my_account error:', error);
+                setDeleteFeedback(
+                    i18n.language === 'en'
+                        ? 'Unable to complete automatic deletion right now. Please email support@majorarcana.app and we will delete your account within 48 hours.'
+                        : '目前無法自動完成刪除（請確認資料庫已啟用刪除函式），您也可來信 support@majorarcana.app，我們將於 48 小時內為您永久刪除帳號與資料。'
+                );
+                setIsDeletingAccount(false);
+                return;
+            }
+            await supabaseSignOut();
+            sessionStorage.removeItem('ethereal_user');
+            sessionStorage.removeItem('aetheris_reading_session_v1');
+            localStorage.removeItem('aetheris_guest');
+            window.location.reload();
+        } catch (err) {
+            console.error('[UserProfilePage] deleteAccount exception:', err);
+            setDeleteFeedback('系統錯誤，請稍後再試或聯繫 support@majorarcana.app');
+            setIsDeletingAccount(false);
+        }
     };
 
     if (!isLoading && !profile) {
@@ -275,7 +310,81 @@ const UserProfilePage: React.FC<UserProfilePageProps> = ({ onClose, onNavigate }
                                 </div>
                             </div>
                         </div>
+
+                        {/* 帳號安全與法律資訊（Google Play 合規：隱私政策＋帳號刪除） */}
+                        <div className="bg-gray-800/70 rounded-xl p-6 border border-gray-700 space-y-4">
+                            <h3 className="text-lg font-bold text-white">
+                                🛡️ {i18n.language === 'en' ? 'Privacy & Account Security' : '隱私權與帳號安全'}
+                            </h3>
+                            <div className="flex flex-wrap gap-3">
+                                <button
+                                    type="button"
+                                    onClick={() => setLegalDoc('privacy')}
+                                    className="px-4 py-2 rounded-lg bg-gray-700/80 text-gray-200 hover:bg-gray-700 text-sm transition-colors"
+                                >
+                                    {i18n.language === 'en' ? 'Privacy Policy' : '隱私權政策'}
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setLegalDoc('terms')}
+                                    className="px-4 py-2 rounded-lg bg-gray-700/80 text-gray-200 hover:bg-gray-700 text-sm transition-colors"
+                                >
+                                    {i18n.language === 'en' ? 'Terms of Service' : '服務條款'}
+                                </button>
+                            </div>
+
+                            <div className="pt-3 border-t border-gray-700/80">
+                                {!showDeleteConfirm ? (
+                                    <button
+                                        type="button"
+                                        onClick={() => { setShowDeleteConfirm(true); setDeleteFeedback(null); }}
+                                        className="text-sm text-red-400/80 hover:text-red-400 underline underline-offset-2 transition-colors"
+                                    >
+                                        {i18n.language === 'en' ? 'Delete My Account Permanently' : '永久刪除我的帳號與資料'}
+                                    </button>
+                                ) : (
+                                    <div className="p-4 rounded-xl bg-red-950/40 border border-red-500/40 space-y-3">
+                                        <p className="text-sm text-red-200">
+                                            {i18n.language === 'en'
+                                                ? 'This action cannot be undone. All your profile data, reading history, and unlocked styles will be permanently deleted.'
+                                                : '此操作無法復原！您的帳號資料、占卜紀錄與已解鎖風格將永久清除。確定要繼續嗎？'}
+                                        </p>
+                                        {deleteFeedback && (
+                                            <p className="text-xs text-amber-300">{deleteFeedback}</p>
+                                        )}
+                                        <div className="flex gap-3">
+                                            <button
+                                                type="button"
+                                                disabled={isDeletingAccount}
+                                                onClick={handleDeleteAccount}
+                                                className="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-white text-sm font-bold disabled:opacity-50"
+                                            >
+                                                {isDeletingAccount
+                                                    ? (i18n.language === 'en' ? 'Deleting...' : '刪除中...')
+                                                    : (i18n.language === 'en' ? 'Confirm Delete' : '確認永久刪除')}
+                                            </button>
+                                            <button
+                                                type="button"
+                                                disabled={isDeletingAccount}
+                                                onClick={() => { setShowDeleteConfirm(false); setDeleteFeedback(null); }}
+                                                className="px-4 py-2 rounded-lg bg-gray-700 hover:bg-gray-600 text-gray-200 text-sm"
+                                            >
+                                                {i18n.language === 'en' ? 'Cancel' : '取消'}
+                                            </button>
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                        </div>
                     </div>
+                )}
+
+                {legalDoc && (
+                    <LegalModal
+                        type={legalDoc}
+                        onClose={() => setLegalDoc(null)}
+                        onSwitchType={(next) => setLegalDoc(next)}
+                    />
                 )}
 
                 {/* 牌面風格標籤頁 */}

@@ -12,6 +12,7 @@ import {
     formatStylePrice,
 } from '../services/cardStyleService';
 import { supabase } from '../services/supabaseClient';
+import { isNativePlatform } from '../services/mobileService';
 
 interface CardStyleShopProps {
     onStyleChange?: (styleKey: string) => void;
@@ -83,13 +84,75 @@ const CardStyleShop: React.FC<CardStyleShopProps> = ({ onStyleChange, onClose })
             return;
         }
 
-        const result = await purchaseStyle(userId, style.id, style.price);
+        // 免費風格直接切換使用
+        if (style.is_free || style.price <= 0) {
+            await handleSetActive(style.style_key);
+            return;
+        }
 
-        if (result.success) {
-            setMessage({ type: 'success', text: result.message });
-            await loadData();
-        } else {
-            setMessage({ type: 'error', text: result.message });
+        // 原生 App（Google Play / App Store）不可導向第三方金流，待串接官方內購
+        if (isNativePlatform()) {
+            setMessage({
+                type: 'error',
+                text: '行動端 App 內購正在整合 Google Play / App Store 付款中，目前可先至網頁版 majorarcana.app 解鎖並同步至帳號。',
+            });
+            return;
+        }
+
+        // Web 版：一律透過伺服器端 /api/ecpay-create 建立簽章訂單（禁止前端直接呼叫 DB 解鎖）
+        try {
+            const { data: sessionData } = await supabase.auth.getSession();
+            const accessToken = sessionData?.session?.access_token;
+            if (!accessToken) {
+                setMessage({ type: 'error', text: t('card_style_shop.please_login') });
+                return;
+            }
+
+            const response = await fetch('/api/ecpay-create', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${accessToken}`,
+                },
+                body: JSON.stringify({
+                    itemType: 'card_style',
+                    styleId: style.id,
+                }),
+            });
+
+            const data = await response.json();
+            if (!response.ok) {
+                setMessage({
+                    type: 'error',
+                    text: data?.error === 'ECPay not configured'
+                        ? t('pricing.payment_not_ready')
+                        : (data?.error || t('pricing.purchase_failed')),
+                });
+                return;
+            }
+
+            const form = document.createElement('form');
+            form.method = 'POST';
+            form.action = data.url;
+            form.target = '_blank';
+            form.style.display = 'none';
+
+            for (const [key, value] of Object.entries(data.params)) {
+                const input = document.createElement('input');
+                input.type = 'hidden';
+                input.name = key;
+                input.value = String(value);
+                form.appendChild(input);
+            }
+
+            document.body.appendChild(form);
+            form.submit();
+            document.body.removeChild(form);
+
+            setMessage({ type: 'success', text: t('pricing.redirecting') });
+        } catch (err) {
+            console.error('[CardStyleShop] ECPay checkout error:', err);
+            setMessage({ type: 'error', text: t('pricing.purchase_failed') });
         }
     };
 

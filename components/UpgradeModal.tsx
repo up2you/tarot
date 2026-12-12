@@ -8,15 +8,21 @@ import { useTranslation } from 'react-i18next';
 
 interface UpgradeModalProps {
     onClose: () => void;
+    onUpgrade?: () => void;
     remainingQuota?: number;
 }
 
-const UpgradeModal: React.FC<UpgradeModalProps> = ({ onClose, remainingQuota = 0 }) => {
+const UpgradeModal: React.FC<UpgradeModalProps> = ({ onClose, onUpgrade, remainingQuota = 0 }) => {
     const { t } = useTranslation();
 
     const handleUpgrade = () => {
-        // 導向付費頁面
-        window.location.href = '/services';
+        onClose();
+        if (onUpgrade) {
+            onUpgrade();
+        } else {
+            // 導向 App 內的方案與升級頁面（避免跳轉不存在的 /services 造成 404）
+            window.dispatchEvent(new CustomEvent('navigate', { detail: 'pricing' }));
+        }
     };
 
     return (
@@ -28,8 +34,8 @@ const UpgradeModal: React.FC<UpgradeModalProps> = ({ onClose, remainingQuota = 0
                 className="w-full max-w-md bg-gradient-to-b from-gray-900 to-black border-2 border-[#d4af37]/40 rounded-3xl p-8 text-center relative overflow-hidden"
                 onClick={(e) => e.stopPropagation()}
             >
-                {/* 裝飾背景 */}
-                <div className="absolute inset-0 opacity-10 bg-[url('https://www.transparenttextures.com/patterns/diamond-upholstery.png')] pointer-events-none"></div>
+                {/* 裝飾背景（純 CSS 離線可用，不依賴外部紋理 CDN） */}
+                <div className="absolute inset-0 opacity-10 mystic-diamond-pattern pointer-events-none"></div>
 
                 {/* 關閉按鈕 */}
                 <button

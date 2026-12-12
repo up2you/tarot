@@ -41,7 +41,7 @@ const ProfilePanel: React.FC<ProfilePanelProps> = ({ user, onUpdate, onDelete, o
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fade-in">
       <div className="w-full max-w-2xl bg-[var(--theme-bg-dark)] baroque-border-outer p-8 md:p-16 rounded-[4rem] gold-glow-heavy relative overflow-hidden max-h-[90vh] overflow-y-auto">
-        <div className="absolute inset-0 opacity-10 bg-[url('https://www.transparenttextures.com/patterns/black-paper.png')] pointer-events-none"></div>
+        <div className="absolute inset-0 opacity-10 mystic-diamond-pattern pointer-events-none"></div>
         
         <div className="relative z-10 flex flex-col gap-10">
           <div className="flex justify-between items-center border-b border-[var(--theme-primary)]/20 pb-6">

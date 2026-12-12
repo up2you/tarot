@@ -69,7 +69,7 @@ const TarotCard: React.FC<TarotCardProps> = ({
 
   const DefaultMysticPattern = () => (
     <div className="absolute inset-0 flex items-center justify-center bg-[#0d0202]">
-      <div className="w-full h-full opacity-10 bg-[url('https://www.transparenttextures.com/patterns/pinstriped-suit.png')]"></div>
+      <div className="w-full h-full opacity-15 mystic-diamond-pattern"></div>
       <svg className="w-24 h-24 text-[#d4af37]/20" viewBox="0 0 100 100" fill="none" stroke="currentColor">
         <circle cx="50" cy="50" r="45" strokeWidth="0.5" />
         <path d="M50 5 L50 95 M5 50 L95 50" strokeWidth="0.5" opacity="0.3" />

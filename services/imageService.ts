@@ -1,5 +1,4 @@
 
-import { GoogleGenAI } from "@google/genai";
 import { AppTheme } from "../types";
 
 const DB_NAME = "EtherealTarotVaultV4";
@@ -83,13 +82,14 @@ export const isThemeComplete = async (theme: AppTheme, cardList: { nameZh: strin
 };
 
 export async function generateThemedCardArt(theme: AppTheme, cardName: string, isBack: boolean = false): Promise<string> {
-  const apiKey = process.env.API_KEY || process.env.GEMINI_API_KEY;
+  const apiKey = typeof process !== 'undefined' ? (process.env?.API_KEY || process.env?.GEMINI_API_KEY) : undefined;
   if (!apiKey) {
     console.warn("Skipping AI generation: No GEMINI_API_KEY found.");
     return ""; // Return empty string to trigger fallback in UI
   }
 
   const cacheKey = `${theme}_${isBack ? "BACK_IMAGE" : cardName}`;
+  const { GoogleGenAI } = await import("@google/genai");
   const ai = new GoogleGenAI({ apiKey });
 
   let prompt = "";

@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { useTheme } from '../hooks/useTheme';
 import { supabase } from '../services/supabaseClient';
 import { supabaseSignOut } from '../services/supabaseAuthService';
+import { isNativePlatform } from '../services/mobileService';
 import { SUPPORTED_LANGUAGES } from '../hooks/i18n';
 
 const SettingsMenu: React.FC = () => {
@@ -59,16 +60,22 @@ const SettingsMenu: React.FC = () => {
         return () => subscription.unsubscribe();
     }, []);
 
-    // 處理登出
+    // 處理登出（清除所有本地會話快取後再重新載入）
     const handleLogout = async () => {
         await supabaseSignOut();
+        sessionStorage.removeItem('ethereal_user');
+        sessionStorage.removeItem('aetheris_reading_session_v1');
+        localStorage.removeItem('aetheris_guest');
         window.location.reload();
     };
 
 
 
     return (
-        <div className="fixed top-6 left-6 z-[100]">
+        <div
+            className="fixed left-6 z-[100]"
+            style={{ top: 'calc(1.5rem + env(safe-area-inset-top, 0px))' }}
+        >
             {/* 漢堡選單按鈕 */}
             <button
                 onClick={() => setIsOpen(!isOpen)}
@@ -218,8 +225,8 @@ const SettingsMenu: React.FC = () => {
                                     <span className="text-sm text-[#d4af37]">{t('settings.upgrade_vip')}</span>
                                 </a>
 
-                                {/* 🔒 後台管理 - 只有管理員可見 */}
-                                {isAdmin && (
+                                {/* 🔒 後台管理 - 僅 Web 版管理員可見（行動端 App 不包含後台） */}
+                                {isAdmin && !isNativePlatform() && (
                                     <a
                                         href="/admin"
                                         onClick={(e) => {
