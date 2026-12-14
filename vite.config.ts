@@ -109,13 +109,11 @@ export default defineConfig(({ mode }) => {
               cards: path.resolve(__dirname, 'cards.html'),
             },
         output: {
+          // 僅拆分無反向依賴的獨立函式庫，避免 React 與其他 vendor 產生 ESM 循環引用導致白屏
           manualChunks(id) {
             if (!id.includes('node_modules')) return;
-            if (id.includes('react-dom') || id.includes('/react/') || id.includes('scheduler')) return 'vendor-react';
             if (id.includes('@supabase')) return 'vendor-supabase';
-            if (id.includes('i18next') || id.includes('react-i18next')) return 'vendor-i18n';
             if (id.includes('recharts') || id.includes('d3-')) return 'vendor-charts';
-            if (id.includes('lucide-react')) return 'vendor-icons';
             if (id.includes('marked') || id.includes('dompurify') || id.includes('html-to-image')) return 'vendor-utils';
           },
         },
