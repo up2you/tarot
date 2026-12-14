@@ -43,6 +43,7 @@ const YearlyLayout = lazy(() => import('./components/YearlyLayout'));
 const UserProfilePage = lazy(() => import('./components/UserProfilePage'));
 const CardStyleShop = lazy(() => import('./components/CardStyleShop'));
 const CardStyleSelector = lazy(() => import('./components/CardStyleSelector'));
+const TarotLibrary = lazy(() => import('./components/TarotLibrary'));
 const PricingPage = lazy(() => import('./components/PricingPage'));
 import { getLocalizedStyleName } from './services/cardStyleService';
 
@@ -111,7 +112,7 @@ const App: React.FC = () => {
   }); // 追問次數計數器
   const MAX_FREE_FOLLOWUPS = 0; // 免費用戶不開放追問功能
   const [showUpgradeModal, setShowUpgradeModal] = useState(false); // 升級 VIP 彈窗
-  const [currentPage, setCurrentPage] = useState<'main' | 'profile' | 'cardStyles' | 'pricing'>('main'); // 🆕 當前頁面
+  const [currentPage, setCurrentPage] = useState<'main' | 'profile' | 'cardStyles' | 'pricing' | 'library'>('main'); // 🆕 當前頁面
   const [previousPage, setPreviousPage] = useState<'main' | 'profile'>('main'); // 🆕 記錄上一層頁面
 
   const [isCalibrating, setIsCalibrating] = useState(false);
@@ -327,6 +328,7 @@ const App: React.FC = () => {
       if (page === 'profile') setCurrentPage('profile');
       else if (page === 'cardStyles') setCurrentPage('cardStyles');
       else if (page === 'pricing') setCurrentPage('pricing');
+      else if (page === 'library') setCurrentPage('library');
       else if (page === 'auth') {
         // 導航到登入頁面
         setCurrentPage('main');
@@ -1252,6 +1254,18 @@ const App: React.FC = () => {
       {currentPage === 'pricing' && (
         <PricingPage
           onClose={() => setCurrentPage(previousPage)}
+        />
+      )}
+
+      {currentPage === 'library' && (
+        <TarotLibrary
+          onClose={() => setCurrentPage(previousPage)}
+          onStartReading={() => {
+            setCurrentPage('main');
+            setShowDailyFirst(false);
+          }}
+          getCardImageUrl={getCardImageUrl}
+          language={i18n.language === 'zh-TW' || i18n.language === 'zh-CN' ? 'zh' : 'en'}
         />
       )}
       </Suspense>

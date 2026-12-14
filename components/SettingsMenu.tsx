@@ -178,7 +178,7 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({
                                     href="/cards"
                                     onClick={(e) => {
                                         e.preventDefault();
-                                        window.location.href = '/cards';
+                                        window.dispatchEvent(new CustomEvent('navigate', { detail: 'library' }));
                                         setIsOpen(false);
                                     }}
                                     className="w-full p-2.5 rounded-xl text-left transition-all flex items-center gap-3 hover:bg-white/5"
