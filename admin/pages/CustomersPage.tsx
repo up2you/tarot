@@ -21,7 +21,7 @@ import {
     UserStats,
 } from '../../services/adminService';
 import { getAllStylesForAdmin, CardStyle } from '../../services/cardStyleService';
-import { AdminOrder } from '../../services/orderService';
+import { AdminOrder, formatMoney } from '../../services/orderService';
 import { UserProfile } from '../../services/userService';
 import { useToast } from '../../components/Toast';
 
@@ -438,7 +438,7 @@ const UserDetailModal: React.FC<{
                                 {orders.map(o => (
                                     <div key={o.id} className="p-3 bg-gray-900 rounded-lg flex items-center justify-between text-xs">
                                         <div>
-                                            <div className="text-white font-medium">{o.payment_type} · NT$ {Number(o.amount).toLocaleString()}</div>
+                                            <div className="text-white font-medium">{o.payment_type} · {formatMoney(Number(o.amount), o.currency || 'TWD')}</div>
                                             <div className="text-gray-500 mt-0.5">
                                                 {new Date(o.created_at).toLocaleString('zh-TW')} · 單號 {o.provider_transaction_id || '-'}
                                             </div>

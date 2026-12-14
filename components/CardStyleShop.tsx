@@ -13,6 +13,13 @@ import {
 } from '../services/cardStyleService';
 import { supabase } from '../services/supabaseClient';
 import { isNativePlatform } from '../services/mobileService';
+import {
+    getStyleStoreProductId,
+    StoreProductInfo,
+    fetchNativeStoreProducts,
+    purchaseNativeProduct,
+    restoreNativePurchases,
+} from '../services/iapService';
 
 interface CardStyleShopProps {
     onStyleChange?: (styleKey: string) => void;
@@ -26,10 +33,13 @@ const CardStyleShop: React.FC<CardStyleShopProps> = ({ onStyleChange, onClose })
     const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
     const [previewStyle, setPreviewStyle] = useState<StyleWithOwnership | null>(null);
     const [isLoading, setIsLoading] = useState(true);
+    const [isRestoring, setIsRestoring] = useState(false);
+    const [storeProducts, setStoreProducts] = useState<Record<string, StoreProductInfo>>({});
     const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
     const [userId, setUserId] = useState<string | null>(null);
 
     const isChinese = i18n.language === 'zh-TW' || i18n.language === 'zh-CN';
+    const isNative = isNativePlatform();
 
     useEffect(() => {
         loadData();
@@ -48,6 +58,17 @@ const CardStyleShop: React.FC<CardStyleShopProps> = ({ onStyleChange, onClose })
             try {
                 const stylesData = await getStylesWithOwnership(user.id);
                 setStyles(stylesData);
+
+                // 原生 App：向 Google Play / App Store 查詢付費牌面當地幣別實價
+                if (isNativePlatform()) {
+                    const paidItems = stylesData
+                        .filter((s) => !s.is_free && s.price > 0)
+                        .map((s) => ({ productId: getStyleStoreProductId(s.style_key), isSubscription: false }));
+                    if (paidItems.length > 0) {
+                        const fetched = await fetchNativeStoreProducts(paidItems);
+                        setStoreProducts(fetched);
+                    }
+                }
             } catch (e) {
                 console.warn('[CardStyleShop] getStylesWithOwnership failed');
                 setStyles([]);
@@ -90,12 +111,16 @@ const CardStyleShop: React.FC<CardStyleShopProps> = ({ onStyleChange, onClose })
             return;
         }
 
-        // 原生 App（Google Play / App Store）不可導向第三方金流，待串接官方內購
+        // 📱 原生 App（Google Play / App Store）：走官方內購（RevenueCat）
         if (isNativePlatform()) {
-            setMessage({
-                type: 'error',
-                text: '行動端 App 內購正在整合 Google Play / App Store 付款中，目前可先至網頁版 majorarcana.app 解鎖並同步至帳號。',
-            });
+            const productId = getStyleStoreProductId(style.style_key);
+            const res = await purchaseNativeProduct(productId, false, userId);
+            if (res.success) {
+                setMessage({ type: 'success', text: res.message });
+                setTimeout(() => { loadData(); }, 2000);
+            } else if (!res.cancelled) {
+                setMessage({ type: 'error', text: res.message });
+            }
             return;
         }
 
@@ -182,6 +207,33 @@ const CardStyleShop: React.FC<CardStyleShopProps> = ({ onStyleChange, onClose })
         }
     }, [message]);
 
+    const handleRestore = async () => {
+        if (!userId) {
+            setMessage({ type: 'error', text: t('card_style_shop.please_login') });
+            return;
+        }
+        setIsRestoring(true);
+        try {
+            const res = await restoreNativePurchases(userId);
+            setMessage({
+                type: res.success && res.hasActiveEntitlement ? 'success' : 'error',
+                text: res.message,
+            });
+            if (res.success) setTimeout(() => { loadData(); }, 1500);
+        } finally {
+            setIsRestoring(false);
+        }
+    };
+
+    const displayStylePrice = (style: StyleWithOwnership): string => {
+        if (style.is_free || style.price <= 0) return t('card_style_shop.free');
+        const pid = getStyleStoreProductId(style.style_key);
+        if (isNative && storeProducts[pid]) {
+            return storeProducts[pid].priceString;
+        }
+        return formatStylePrice(style);
+    };
+
     const getCategoryName = (key: string, cat: { name_zh: string; name_en: string }) => {
         const i18nKey = `card_style_shop.cat_${key}`;
         const translated = t(i18nKey);
@@ -219,6 +271,20 @@ const CardStyleShop: React.FC<CardStyleShopProps> = ({ onStyleChange, onClose })
                     <div className="mt-3 text-amber-400">
                         {t('card_style_shop.owned_count', { owned: ownedCount, total: styles.length })}
                     </div>
+                    {isNative && (
+                        <div className="mt-3">
+                            <button
+                                type="button"
+                                onClick={handleRestore}
+                                disabled={isRestoring}
+                                className="px-4 py-1.5 rounded-full bg-gray-800/80 border border-gray-600 text-gray-300 hover:text-white text-xs disabled:opacity-50"
+                            >
+                                {isRestoring
+                                    ? (isChinese ? '正在恢復購買...' : 'Restoring...')
+                                    : (isChinese ? '🔄 恢復購買（Restore Purchases）' : '🔄 Restore Purchases')}
+                            </button>
+                        </div>
+                    )}
                 </div>
 
                 {/* 分類篩選 */}
@@ -319,7 +385,7 @@ const CardStyleShop: React.FC<CardStyleShopProps> = ({ onStyleChange, onClose })
                                                 <span className="text-green-400 text-sm">{t('card_style_shop.owned')}</span>
                                             ) : (
                                                 <span className="text-amber-400 font-bold">
-                                                    {style.is_free ? t('card_style_shop.free') : formatStylePrice(style)}
+                                                    {displayStylePrice(style)}
                                                 </span>
                                             )}
                                         </div>
@@ -406,7 +472,7 @@ const CardStyleShop: React.FC<CardStyleShopProps> = ({ onStyleChange, onClose })
                                             </span>
                                         )}
                                         <span className="text-2xl font-bold text-amber-400">
-                                            {previewStyle.is_free ? t('card_style_shop.free') : formatStylePrice(previewStyle)}
+                                            {displayStylePrice(previewStyle)}
                                         </span>
                                         {!previewStyle.is_free && (
                                             <p className="text-gray-400 text-sm mt-1">{t('card_style_shop.buy_once')}</p>

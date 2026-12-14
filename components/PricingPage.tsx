@@ -16,6 +16,14 @@ import {
 } from '../services/subscriptionService';
 import { supabase } from '../services/supabaseClient';
 import { isNativePlatform } from '../services/mobileService';
+import {
+    PLAN_TO_STORE_PRODUCT_ID,
+    SUGGESTED_USD_PRICES,
+    StoreProductInfo,
+    fetchNativeStoreProducts,
+    purchaseNativeProduct,
+    restoreNativePurchases,
+} from '../services/iapService';
 
 interface PricingPageProps {
     onPurchase?: (planType: string) => void;
@@ -28,10 +36,13 @@ const PricingPage: React.FC<PricingPageProps> = ({ onPurchase, onClose }) => {
     const [userAccess, setUserAccess] = useState<UserAccess | null>(null);
     const [userSub, setUserSub] = useState<UserSubscription | null>(null);
     const [isLoading, setIsLoading] = useState(true);
+    const [isRestoring, setIsRestoring] = useState(false);
+    const [storeProducts, setStoreProducts] = useState<Record<string, StoreProductInfo>>({});
     const [selectedPlan, setSelectedPlan] = useState<string | null>(null);
     const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
     const isChinese = i18n.language === 'zh-TW' || i18n.language === 'zh-CN';
+    const isNative = isNativePlatform();
 
     // 載入資料
     useEffect(() => {
@@ -45,6 +56,15 @@ const PricingPage: React.FC<PricingPageProps> = ({ onPurchase, onClose }) => {
         try {
             const pricingPlans = await getPricingPlans();
             setPlans(pricingPlans);
+
+            // 原生 App：向 Google Play / App Store 查詢當地幣別即時定價
+            if (isNativePlatform() && pricingPlans.length > 0) {
+                const items = pricingPlans
+                    .map((p) => PLAN_TO_STORE_PRODUCT_ID[p.plan_type])
+                    .filter(Boolean);
+                const fetched = await fetchNativeStoreProducts(items);
+                setStoreProducts(fetched);
+            }
         } catch (e) {
             console.warn('[PricingPage] getPricingPlans failed');
             setPlans([]);
@@ -74,19 +94,34 @@ const PricingPage: React.FC<PricingPageProps> = ({ onPurchase, onClose }) => {
         setSelectedPlan(planType);
         setMessage(null);
 
-        // 原生 App（Google Play / App Store）不可導向第三方網頁金流（符合商店政策）
-        if (isNativePlatform()) {
-            setMessage({
-                type: 'error',
-                text: '行動端 App 訂閱正在整合 Google Play / App Store 官方內購，目前可先至網頁版 majorarcana.app 升級並同步權益。',
-            });
-            return;
-        }
-
         // 取得登入用戶
         const { data: { user } } = await supabase.auth.getUser();
         if (!user) {
             setMessage({ type: 'error', text: t('pricing.need_login') });
+            return;
+        }
+
+        // 📱 原生 App（Google Play / App Store）：統一走官方內購（RevenueCat）
+        if (isNativePlatform()) {
+            const mapping = PLAN_TO_STORE_PRODUCT_ID[planType];
+            if (!mapping) {
+                setMessage({ type: 'error', text: `找不到對應的商店商品（${planType}）` });
+                return;
+            }
+            setIsLoading(true);
+            try {
+                const res = await purchaseNativeProduct(mapping.productId, mapping.isSubscription, user.id);
+                if (res.success) {
+                    setMessage({ type: 'success', text: res.message });
+                    onPurchase?.(planType);
+                    // 等待 Webhook 寫入後刷新訂閱狀態
+                    setTimeout(() => { loadData(); }, 2000);
+                } else if (!res.cancelled) {
+                    setMessage({ type: 'error', text: res.message });
+                }
+            } finally {
+                setIsLoading(false);
+            }
             return;
         }
 
@@ -146,6 +181,40 @@ const PricingPage: React.FC<PricingPageProps> = ({ onPurchase, onClose }) => {
         } finally {
             setIsLoading(false);
         }
+    };
+
+    // 🔄 恢復購買（Apple App Store 審核必備）
+    const handleRestorePurchases = async () => {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) {
+            setMessage({ type: 'error', text: t('pricing.need_login') });
+            return;
+        }
+        setIsRestoring(true);
+        setMessage(null);
+        try {
+            const res = await restoreNativePurchases(user.id);
+            setMessage({
+                type: res.success && res.hasActiveEntitlement ? 'success' : 'error',
+                text: res.message,
+            });
+            if (res.success && res.hasActiveEntitlement) {
+                setTimeout(() => { loadData(); }, 1500);
+            }
+        } finally {
+            setIsRestoring(false);
+        }
+    };
+
+    const formatPlanPrice = (plan: PricingPlan): string => {
+        const mapping = PLAN_TO_STORE_PRODUCT_ID[plan.plan_type];
+        if (isNative && mapping && storeProducts[mapping.productId]) {
+            return storeProducts[mapping.productId].priceString;
+        }
+        if (!isChinese && SUGGESTED_USD_PRICES[plan.plan_type]) {
+            return `US$ ${SUGGESTED_USD_PRICES[plan.plan_type].toFixed(2)}`;
+        }
+        return `NT$ ${plan.price.toLocaleString()}`;
     };
 
     const formatPrice = (price: number): string => {
@@ -231,6 +300,22 @@ const PricingPage: React.FC<PricingPageProps> = ({ onPurchase, onClose }) => {
                             {t('pricing.current_plan', { status: renderSubscriptionStatus(userSub) })}
                         </div>
                     )}
+
+                    {/* 原生 App 恢復購買按鈕（Apple App Store 審核必備） */}
+                    {isNative && (
+                        <div className="mt-4">
+                            <button
+                                type="button"
+                                onClick={handleRestorePurchases}
+                                disabled={isRestoring}
+                                className="px-4 py-2 rounded-full bg-gray-800/80 border border-gray-600 text-gray-300 hover:text-white hover:border-amber-400 text-xs transition-all disabled:opacity-50"
+                            >
+                                {isRestoring
+                                    ? (isChinese ? '正在恢復購買紀錄...' : 'Restoring purchases...')
+                                    : (isChinese ? '🔄 恢復購買（Restore Purchases）' : '🔄 Restore Purchases')}
+                            </button>
+                        </div>
+                    )}
                 </div>
 
                 {/* 價格方案 */}
@@ -292,9 +377,9 @@ const PricingPage: React.FC<PricingPageProps> = ({ onPurchase, onClose }) => {
                                             </div>
                                         )}
                                         <div className="text-3xl font-bold text-white">
-                                            {formatPrice(plan.price)}
+                                            {formatPlanPrice(plan)}
                                         </div>
-                                        {plan.subscription_months === 12 && (
+                                        {plan.subscription_months === 12 && isChinese && !isNative && (
                                             <div className="text-amber-400 text-sm">
                                                 {t('pricing.avg_per_month', { price: Math.round(plan.price / 12) })}
                                             </div>
@@ -341,12 +426,17 @@ const PricingPage: React.FC<PricingPageProps> = ({ onPurchase, onClose }) => {
                     </div>
                 )}
 
-                {/* 底部說明 */}
-                <div className="mt-12 text-center text-gray-500 text-sm">
+                {/* 底部說明與雙商店自動續訂合規聲明 */}
+                <div className="mt-12 text-center text-gray-500 text-sm space-y-2">
                     <p>{t('pricing.footer_features')}</p>
-                    <p className="mt-2">
-                        {t('pricing.support')}
-                    </p>
+                    <p>{t('pricing.support')}</p>
+                    {isNative && (
+                        <p className="text-xs text-gray-500 max-w-2xl mx-auto pt-2 leading-relaxed">
+                            {isChinese
+                                ? '訂閱費用將透過您的 Google Play 或 Apple ID 帳號扣款，並於當期結束前 24 小時自動續訂。您隨時可至商店帳號設定管理或取消訂閱。'
+                                : 'Payment will be charged to your Apple ID or Google Play account at confirmation of purchase. Subscriptions automatically renew unless canceled at least 24 hours before the end of the current period. Manage or cancel anytime in your store account settings.'}
+                        </p>
+                    )}
                 </div>
 
                 {/* 免費體驗說明 */}

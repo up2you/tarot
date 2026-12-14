@@ -8,12 +8,15 @@ import {
     AdminOrder,
     RevenueBreakdown,
     AuditLogEntry,
+    USD_TO_TWD_RATE,
+    formatMoney,
     getAdminOrders,
     getRevenueBreakdown,
     approvePendingPayment,
     refundPayment,
     exportOrdersToCsv,
     getOrderNetAmount,
+    getOrderNetAmountUsd,
     getRecentAuditLogs,
 } from '../../services/orderService';
 import { useToast } from '../../components/Toast';
@@ -35,16 +38,15 @@ const STATUS_BADGES: Record<string, { label: string; cls: string }> = {
 };
 
 const PROVIDER_LABELS: Record<string, string> = {
-    ecpay: '綠界 ECPay',
-    google_play: 'Google Play',
-    apple_iap: 'App Store',
-    manual: '人工核單',
+    google_play: '🤖 Google Play',
+    apple_iap: '🍎 App Store',
+    ecpay: '💳 綠界 ECPay',
+    manual: '🛠️ 人工核單',
 };
-
-const formatCurrency = (amount: number): string => `NT$ ${Math.round(amount).toLocaleString()}`;
 
 const RevenuePage: React.FC = () => {
     const toast = useToast();
+    const [displayCurrency, setDisplayCurrency] = useState<'USD' | 'TWD'>('USD');
     const [breakdown, setBreakdown] = useState<RevenueBreakdown | null>(null);
     const [orders, setOrders] = useState<AdminOrder[]>([]);
     const [totalOrders, setTotalOrders] = useState(0);
@@ -55,9 +57,15 @@ const RevenuePage: React.FC = () => {
     // 篩選條件
     const [statusFilter, setStatusFilter] = useState('all');
     const [typeFilter, setTypeFilter] = useState('all');
+    const [providerFilter, setProviderFilter] = useState('all');
     const [searchTerm, setSearchTerm] = useState('');
     const [dateFrom, setDateFrom] = useState('');
     const [dateTo, setDateTo] = useState('');
+
+    const formatKpi = (usdAmount: number): string => {
+        if (displayCurrency === 'USD') return formatMoney(usdAmount, 'USD');
+        return formatMoney(usdAmount * USD_TO_TWD_RATE, 'TWD');
+    };
 
     const [isLoadingStats, setIsLoadingStats] = useState(true);
     const [isLoadingOrders, setIsLoadingOrders] = useState(true);
@@ -95,6 +103,7 @@ const RevenuePage: React.FC = () => {
             limit: PAGE_SIZE,
             status: statusFilter,
             paymentType: typeFilter,
+            provider: providerFilter,
             search: searchTerm,
             dateFrom: dateFrom || undefined,
             dateTo: dateTo || undefined,
@@ -103,7 +112,7 @@ const RevenuePage: React.FC = () => {
         setTotalOrders(res.total);
         setTotalPages(res.totalPages);
         setIsLoadingOrders(false);
-    }, [page, statusFilter, typeFilter, searchTerm, dateFrom, dateTo]);
+    }, [page, statusFilter, typeFilter, providerFilter, searchTerm, dateFrom, dateTo]);
 
     useEffect(() => {
         loadStats();
@@ -127,6 +136,7 @@ const RevenuePage: React.FC = () => {
                 limit: 1000,
                 status: statusFilter,
                 paymentType: typeFilter,
+                provider: providerFilter,
                 search: searchTerm,
                 dateFrom: dateFrom || undefined,
                 dateTo: dateTo || undefined,
@@ -169,7 +179,7 @@ const RevenuePage: React.FC = () => {
         if (!refundTarget) return;
         const amt = Number(refundAmount);
         if (!amt || amt <= 0 || amt > Number(refundTarget.amount)) {
-            toast.error(`退款金額必須介於 1 ~ ${refundTarget.amount} 之間`);
+            toast.error(`退款金額必須介於 0.01 ~ ${refundTarget.amount} 之間`);
             return;
         }
         if (!refundReason.trim()) {
@@ -196,28 +206,60 @@ const RevenuePage: React.FC = () => {
         }
     };
 
-    const maxRevenue = Math.max(...(breakdown?.dailyTrend.map(d => d.netAmount) || [0]), 1);
+    const maxRevenue = Math.max(...(breakdown?.dailyTrend.map(d => d.netAmountUsd) || [0]), 1);
 
     return (
         <div className="space-y-6">
+            {/* 幣別顯示切換與本月原幣拆解 */}
+            <div className="flex flex-wrap items-center justify-between gap-3 bg-gray-800/80 border border-gray-700 rounded-xl px-4 py-3">
+                <div className="flex flex-wrap items-center gap-2 text-xs text-gray-300">
+                    <span className="text-gray-400">🌍 全球多幣別彙整（自動排除 Sandbox 測試單）：</span>
+                    {breakdown?.monthByCurrency && breakdown.monthByCurrency.length > 0 ? (
+                        breakdown.monthByCurrency.map((c) => (
+                            <span key={c.currency} className="px-2.5 py-1 rounded-full bg-gray-900 border border-gray-700 text-amber-300 font-medium">
+                                本月 {c.currency}：{formatMoney(c.net, c.currency)}（{c.count} 筆）
+                            </span>
+                        ))
+                    ) : (
+                        <span className="text-gray-500">本月尚無正式成交單</span>
+                    )}
+                </div>
+                <div className="flex items-center gap-1 bg-gray-900 p-1 rounded-lg border border-gray-700 text-xs">
+                    <button
+                        type="button"
+                        onClick={() => setDisplayCurrency('USD')}
+                        className={`px-3 py-1 rounded font-bold transition-colors ${displayCurrency === 'USD' ? 'bg-amber-500 text-black' : 'text-gray-400 hover:text-white'}`}
+                    >
+                        US$ 美金報表
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => setDisplayCurrency('TWD')}
+                        className={`px-3 py-1 rounded font-bold transition-colors ${displayCurrency === 'TWD' ? 'bg-amber-500 text-black' : 'text-gray-400 hover:text-white'}`}
+                    >
+                        NT$ 台幣估算
+                    </button>
+                </div>
+            </div>
+
             {/* 1. 核心 KPI 卡片 */}
             <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
                 <div className="bg-gray-800 rounded-xl p-5 border border-gray-700">
                     <p className="text-gray-400 text-xs">今日實收淨額</p>
                     <p className="text-2xl font-bold text-green-400 mt-2">
-                        {isLoadingStats ? '...' : formatCurrency(breakdown?.todayNet || 0)}
+                        {isLoadingStats ? '...' : formatKpi(breakdown?.todayNetUsd || 0)}
                     </p>
                 </div>
                 <div className="bg-gray-800 rounded-xl p-5 border border-gray-700">
                     <p className="text-gray-400 text-xs">本月實收淨額</p>
                     <p className="text-2xl font-bold text-green-400 mt-2">
-                        {isLoadingStats ? '...' : formatCurrency(breakdown?.monthNet || 0)}
+                        {isLoadingStats ? '...' : formatKpi(breakdown?.monthNetUsd || 0)}
                     </p>
                 </div>
                 <div className="bg-gray-800 rounded-xl p-5 border border-gray-700">
                     <p className="text-gray-400 text-xs">本月退款總額</p>
                     <p className="text-2xl font-bold text-purple-300 mt-2">
-                        {isLoadingStats ? '...' : formatCurrency(breakdown?.monthRefunded || 0)}
+                        {isLoadingStats ? '...' : formatKpi(breakdown?.monthRefundedUsd || 0)}
                     </p>
                 </div>
                 <div className="bg-gray-800 rounded-xl p-5 border border-gray-700">
@@ -240,32 +282,32 @@ const RevenuePage: React.FC = () => {
                 <div className="bg-gray-800 rounded-xl p-5 border border-gray-700">
                     <h4 className="text-gray-300 text-sm font-medium">🎯 點數收入（本月）</h4>
                     <p className="text-2xl font-bold text-white mt-2">
-                        {isLoadingStats ? '...' : formatCurrency(breakdown?.byCategory.credits || 0)}
+                        {isLoadingStats ? '...' : formatKpi(breakdown?.byCategoryUsd.credits || 0)}
                     </p>
                 </div>
                 <div className="bg-gray-800 rounded-xl p-5 border border-gray-700">
                     <h4 className="text-gray-300 text-sm font-medium">📅 月／年訂閱（本月）</h4>
                     <p className="text-2xl font-bold text-white mt-2">
-                        {isLoadingStats ? '...' : formatCurrency(breakdown?.byCategory.subscription || 0)}
+                        {isLoadingStats ? '...' : formatKpi(breakdown?.byCategoryUsd.subscription || 0)}
                     </p>
                 </div>
                 <div className="bg-gray-800 rounded-xl p-5 border border-gray-700">
                     <h4 className="text-gray-300 text-sm font-medium">👑 終身會員（本月）</h4>
                     <p className="text-2xl font-bold text-white mt-2">
-                        {isLoadingStats ? '...' : formatCurrency(breakdown?.byCategory.lifetime || 0)}
+                        {isLoadingStats ? '...' : formatKpi(breakdown?.byCategoryUsd.lifetime || 0)}
                     </p>
                 </div>
                 <div className="bg-gray-800 rounded-xl p-5 border border-gray-700">
                     <h4 className="text-gray-300 text-sm font-medium">🎨 牌面風格（本月）</h4>
                     <p className="text-2xl font-bold text-white mt-2">
-                        {isLoadingStats ? '...' : formatCurrency(breakdown?.byCategory.cardStyle || 0)}
+                        {isLoadingStats ? '...' : formatKpi(breakdown?.byCategoryUsd.cardStyle || 0)}
                     </p>
                 </div>
             </div>
 
             {/* 3. 30 日實收趨勢圖 */}
             <div className="bg-gray-800 rounded-xl p-6 border border-gray-700">
-                <h3 className="text-lg font-bold text-white mb-4">📈 30 日實收淨額趨勢</h3>
+                <h3 className="text-lg font-bold text-white mb-4">📈 30 日實收淨額趨勢（{displayCurrency}）</h3>
                 {isLoadingStats ? (
                     <div className="h-48 flex items-center justify-center text-gray-500">載入中...</div>
                 ) : (
@@ -275,14 +317,14 @@ const RevenuePage: React.FC = () => {
                                 <div
                                     className="w-full bg-green-500/60 rounded-t transition-all hover:bg-green-400"
                                     style={{
-                                        height: `${day.netAmount > 0 ? Math.max(8, (day.netAmount / maxRevenue) * 100) : 2}%`,
+                                        height: `${day.netAmountUsd > 0 ? Math.max(8, (day.netAmountUsd / maxRevenue) * 100) : 2}%`,
                                     }}
                                 />
                                 <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover:block z-10 pointer-events-none">
                                     <div className="bg-gray-900 border border-gray-600 text-white text-xs px-2.5 py-1.5 rounded whitespace-nowrap shadow-lg">
                                         <div>{day.date}</div>
-                                        <div className="text-green-400">實收：{formatCurrency(day.netAmount)}</div>
-                                        {day.refunded > 0 && <div className="text-purple-300">退款：{formatCurrency(day.refunded)}</div>}
+                                        <div className="text-green-400">實收：{formatKpi(day.netAmountUsd)}</div>
+                                        {day.refundedUsd > 0 && <div className="text-purple-300">退款：{formatKpi(day.refundedUsd)}</div>}
                                     </div>
                                 </div>
                             </div>
@@ -306,7 +348,7 @@ const RevenuePage: React.FC = () => {
                 </div>
 
                 {/* 篩選列 */}
-                <form onSubmit={handleSearchSubmit} className="grid grid-cols-1 md:grid-cols-6 gap-3">
+                <form onSubmit={handleSearchSubmit} className="grid grid-cols-1 md:grid-cols-7 gap-3">
                     <input
                         type="text"
                         value={searchTerm}
@@ -314,6 +356,17 @@ const RevenuePage: React.FC = () => {
                         placeholder="搜尋用戶 Email 或交易單號..."
                         className="md:col-span-2 bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-amber-500"
                     />
+                    <select
+                        value={providerFilter}
+                        onChange={(e) => { setProviderFilter(e.target.value); setPage(1); }}
+                        className="bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white"
+                    >
+                        <option value="all">所有通路</option>
+                        <option value="google_play">Google Play</option>
+                        <option value="apple_iap">App Store</option>
+                        <option value="ecpay">綠界 ECPay</option>
+                        <option value="manual">人工核單</option>
+                    </select>
                     <select
                         value={statusFilter}
                         onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}
@@ -386,11 +439,16 @@ const RevenuePage: React.FC = () => {
                                 {orders.map((order) => {
                                     const badge = STATUS_BADGES[order.status] || { label: order.status, cls: 'bg-gray-600 text-gray-200' };
                                     const net = getOrderNetAmount(order);
+                                    const cur = (order.currency || 'TWD').toUpperCase();
+                                    const netUsd = getOrderNetAmountUsd(order);
                                     return (
                                         <tr key={order.id} className="border-b border-gray-700/70 hover:bg-gray-700/30">
                                             <td className="px-4 py-3">
-                                                <div className="text-white">
-                                                    {new Date(order.created_at).toLocaleString('zh-TW', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}
+                                                <div className="text-white flex items-center gap-1.5">
+                                                    <span>{new Date(order.created_at).toLocaleString('zh-TW', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>
+                                                    {order.store_environment === 'SANDBOX' && (
+                                                        <span className="px-1.5 py-0.5 text-[10px] rounded bg-yellow-500/20 text-yellow-300 font-mono">SANDBOX</span>
+                                                    )}
                                                 </div>
                                                 <div className="text-xs text-gray-500 font-mono">
                                                     {order.provider_transaction_id || order.id.slice(0, 8)}
@@ -401,13 +459,19 @@ const RevenuePage: React.FC = () => {
                                             </td>
                                             <td className="px-4 py-3">
                                                 <div className="text-gray-200">{PAYMENT_TYPE_LABELS[order.payment_type] || order.payment_type}</div>
-                                                <div className="text-xs text-gray-500">{PROVIDER_LABELS[order.payment_provider || ''] || order.payment_provider || '-'}</div>
+                                                <div className="text-xs text-gray-500">
+                                                    {PROVIDER_LABELS[order.payment_provider || ''] || order.payment_provider || '-'}
+                                                    {order.store_product_id ? ` · ${order.store_product_id}` : ''}
+                                                </div>
                                             </td>
                                             <td className="px-4 py-3">
-                                                <div className="text-green-400 font-bold">{formatCurrency(Number(order.amount || 0))}</div>
+                                                <div className="text-green-400 font-bold">{formatMoney(Number(order.amount || 0), cur)}</div>
+                                                {cur !== 'USD' && netUsd > 0 && (
+                                                    <div className="text-[11px] text-gray-500">≈ {formatMoney(netUsd, 'USD')}</div>
+                                                )}
                                                 {Number(order.refund_amount || 0) > 0 && (
                                                     <div className="text-xs text-purple-300">
-                                                        退 {formatCurrency(Number(order.refund_amount))} · 淨 {formatCurrency(net)}
+                                                        退 {formatMoney(Number(order.refund_amount), cur)} · 淨 {formatMoney(net, cur)}
                                                     </div>
                                                 )}
                                             </td>
@@ -504,7 +568,7 @@ const RevenuePage: React.FC = () => {
                     <div className="bg-gray-800 border border-gray-700 rounded-2xl w-full max-w-md p-6 space-y-4" onClick={e => e.stopPropagation()}>
                         <h3 className="text-lg font-bold text-white">✓ 人工核單補發權益</h3>
                         <p className="text-sm text-gray-300">
-                            請先至綠界／Google Play 後台確認此筆訂單（單號 <span className="font-mono text-amber-300">{approveTarget.provider_transaction_id || approveTarget.id.slice(0, 8)}</span>、金額 <strong>{formatCurrency(Number(approveTarget.amount))}</strong>）已實際入帳。核准後系統將自動發放對應 VIP／點數／牌面。
+                            請先至綠界／Google Play／App Store 後台確認此筆訂單（單號 <span className="font-mono text-amber-300">{approveTarget.provider_transaction_id || approveTarget.id.slice(0, 8)}</span>、金額 <strong>{formatMoney(Number(approveTarget.amount), approveTarget.currency || 'TWD')}</strong>）已實際入帳。核准後系統將自動發放對應 VIP／點數／牌面。
                         </p>
                         <div>
                             <label className="block text-xs text-gray-400 mb-1">核單備註</label>
@@ -534,15 +598,16 @@ const RevenuePage: React.FC = () => {
                         <div className="text-xs bg-gray-900 rounded-lg p-3 space-y-1 text-gray-300">
                             <div>用戶：{refundTarget.user_email}</div>
                             <div>商品：{PAYMENT_TYPE_LABELS[refundTarget.payment_type] || refundTarget.payment_type}</div>
-                            <div>原金額：{formatCurrency(Number(refundTarget.amount))}（單號：{refundTarget.provider_transaction_id || '-'}）</div>
+                            <div>原金額：{formatMoney(Number(refundTarget.amount), refundTarget.currency || 'TWD')}（單號：{refundTarget.provider_transaction_id || '-'}）</div>
                         </div>
                         <div>
-                            <label className="block text-xs text-gray-400 mb-1">退款金額（NT$）</label>
+                            <label className="block text-xs text-gray-400 mb-1">退款金額（{(refundTarget.currency || 'TWD').toUpperCase()}）</label>
                             <input
                                 type="number"
+                                step="0.01"
                                 value={refundAmount}
                                 onChange={(e) => setRefundAmount(e.target.value)}
-                                min={1}
+                                min={0.01}
                                 max={Number(refundTarget.amount)}
                                 className="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white"
                             />

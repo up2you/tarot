@@ -26,6 +26,18 @@ ALTER TABLE public.payment_records ADD COLUMN IF NOT EXISTS refunded_by TEXT;
 ALTER TABLE public.payment_records ADD COLUMN IF NOT EXISTS admin_note TEXT;
 ALTER TABLE public.payment_records ADD COLUMN IF NOT EXISTS item_ref_id TEXT;
 
+-- 全球雙商店多幣別與內購欄位（Google Play / Apple App Store / RevenueCat）
+ALTER TABLE public.payment_records ADD COLUMN IF NOT EXISTS currency TEXT DEFAULT 'TWD';
+ALTER TABLE public.payment_records ADD COLUMN IF NOT EXISTS amount_usd NUMERIC(10, 2);
+ALTER TABLE public.payment_records ADD COLUMN IF NOT EXISTS store_product_id TEXT;
+ALTER TABLE public.payment_records ADD COLUMN IF NOT EXISTS store_environment TEXT DEFAULT 'PRODUCTION';
+
+-- 確保舊資料有預設幣別，並為 provider_transaction_id 建索引供 Webhook 冪等查詢
+UPDATE public.payment_records SET currency = 'TWD' WHERE currency IS NULL;
+CREATE INDEX IF NOT EXISTS idx_payment_records_provider_tx ON public.payment_records (provider_transaction_id);
+CREATE INDEX IF NOT EXISTS idx_payment_records_currency ON public.payment_records (currency);
+CREATE INDEX IF NOT EXISTS idx_payment_records_provider ON public.payment_records (payment_provider);
+
 ALTER TABLE public.user_profiles ADD COLUMN IF NOT EXISTS admin_note TEXT;
 
 -- 確保 is_admin_user() 進行不分大小寫比對

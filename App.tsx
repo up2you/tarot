@@ -7,6 +7,7 @@ import AuthPage from './components/AuthPage';
 import { getSupabaseUser, getSupabaseUserProfile, onSupabaseAuthStateChange, supabaseSignOut } from './services/supabaseAuthService';
 import { getSettings, isAdminEmail } from './services/settingsService';
 import { getActiveAnnouncements, Announcement } from './services/announcementService';
+import { initIAP, logoutIAP } from './services/iapService';
 import SpreadSelector from './components/SpreadSelector';
 import MobileCardViewer from './components/MobileCardViewer';
 import SettingsMenu from './components/SettingsMenu';
@@ -370,6 +371,9 @@ const App: React.FC = () => {
         sessionStorage.setItem('ethereal_user', JSON.stringify(appUser));
         setAppState(AppState.WELCOME);
         syncLocalAssets(appUser);
+        initIAP(authUser.id);
+      } else {
+        logoutIAP();
       }
     });
 
@@ -452,6 +456,7 @@ const App: React.FC = () => {
       sessionStorage.setItem('ethereal_user', JSON.stringify(appUser));
       setAppState(AppState.WELCOME);
       syncLocalAssets(appUser);
+      initIAP(supabaseUser.id);
     } catch (error) {
       console.error('Auth success handling failed:', error);
     }

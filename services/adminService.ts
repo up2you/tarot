@@ -5,7 +5,7 @@
 
 import { supabase } from './supabaseClient';
 import { UserProfile } from './userService';
-import { AdminOrder } from './orderService';
+import { AdminOrder, formatMoney } from './orderService';
 
 export interface GetUsersOptions {
     page: number;
@@ -446,7 +446,7 @@ export const getRecentActivities = async (): Promise<RecentActivityItem[]> => {
                 .limit(5),
             supabase
                 .from('payment_records')
-                .select('id, user_id, payment_type, amount, status, created_at')
+                .select('id, user_id, payment_type, amount, currency, status, created_at')
                 .order('created_at', { ascending: false })
                 .limit(5),
         ]);
@@ -478,7 +478,7 @@ export const getRecentActivities = async (): Promise<RecentActivityItem[]> => {
                 ts: new Date(o.created_at).getTime(),
                 time: new Date(o.created_at).toLocaleString('zh-TW', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }),
                 event: `${orderStatusMap[o.status] || o.status}（${o.payment_type}）`,
-                user: `NT$ ${Number(o.amount || 0).toLocaleString()}`,
+                user: formatMoney(Number(o.amount || 0), o.currency || 'TWD'),
                 badge: o.status,
             });
         });

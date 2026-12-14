@@ -13,6 +13,10 @@ export interface AdminOrder {
     user_email?: string;
     payment_type: string;
     amount: number;
+    currency?: string | null;
+    amount_usd?: number | null;
+    store_product_id?: string | null;
+    store_environment?: string | null;
     credits_purchased?: number | null;
     subscription_months?: number | null;
     status: OrderStatus | string;
@@ -34,7 +38,7 @@ export interface OrderQueryOptions {
     limit: number;
     status?: string;        // 'all' | OrderStatus
     paymentType?: string;   // 'all' | 'credits' | 'monthly' | 'yearly' | 'lifetime' | 'card_style'
-    provider?: string;      // 'all' | 'ecpay' | 'google_play' | 'manual'
+    provider?: string;      // 'all' | 'google_play' | 'apple_iap' | 'ecpay' | 'manual'
     search?: string;        // 交易編號或用戶 Email
     dateFrom?: string;      // YYYY-MM-DD
     dateTo?: string;        // YYYY-MM-DD
@@ -47,20 +51,28 @@ export interface OrderQueryResult {
     totalPages: number;
 }
 
+export interface CurrencySummary {
+    currency: string;
+    net: number;
+    refunded: number;
+    count: number;
+}
+
 export interface RevenueBreakdown {
-    todayNet: number;
-    monthNet: number;
-    monthRefunded: number;
+    todayNetUsd: number;
+    monthNetUsd: number;
+    monthRefundedUsd: number;
+    monthByCurrency: CurrencySummary[];
     pendingCount: number;
     totalVipUsers: number;
     conversionRate: number;
-    byCategory: {
+    byCategoryUsd: {
         credits: number;
         subscription: number;
         lifetime: number;
         cardStyle: number;
     };
-    dailyTrend: { date: string; netAmount: number; refunded: number }[];
+    dailyTrend: { date: string; netAmountUsd: number; refundedUsd: number }[];
 }
 
 export interface AuditLogEntry {
@@ -73,13 +85,60 @@ export interface AuditLogEntry {
     created_at: string;
 }
 
-/** 計算訂單實收淨額（扣除退款） */
+// 參考換算匯率（1 單位外幣 ≈ USD），僅用於資料庫未填 amount_usd 時的統一報表估算
+export const USD_TO_TWD_RATE = 32.5;
+const CURRENCY_TO_USD: Record<string, number> = {
+    USD: 1,
+    TWD: 1 / USD_TO_TWD_RATE,
+    EUR: 1.08,
+    GBP: 1.27,
+    CAD: 0.73,
+    AUD: 0.65,
+    JPY: 1 / 155,
+    HKD: 1 / 7.8,
+    SGD: 0.75,
+    KRW: 1 / 1380,
+};
+
+/** 依幣別格式化金額 */
+export const formatMoney = (amount: number, currency: string = 'TWD'): string => {
+    const code = (currency || 'TWD').toUpperCase();
+    const val = Number(amount || 0);
+    if (code === 'TWD') return `NT$ ${Math.round(val).toLocaleString()}`;
+    if (code === 'JPY' || code === 'KRW') return `${code === 'JPY' ? '¥' : '₩'}${Math.round(val).toLocaleString()}`;
+    const formatted = val.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    if (code === 'USD') return `US$ ${formatted}`;
+    if (code === 'EUR') return `€${formatted}`;
+    if (code === 'GBP') return `£${formatted}`;
+    return `${code} ${formatted}`;
+};
+
+/** 計算訂單原幣實收淨額（扣除退款） */
 export const getOrderNetAmount = (order: Pick<AdminOrder, 'status' | 'amount' | 'refund_amount'>): number => {
     if (order.status === 'pending' || order.status === 'failed') return 0;
     const gross = Number(order.amount || 0);
     const refund = Number(order.refund_amount || 0);
     if (order.status === 'refunded') return Math.max(0, gross - (refund || gross));
     return Math.max(0, gross - refund);
+};
+
+/** 將訂單金額換算為美金（優先採用商店回傳的 amount_usd，無則依參考匯率換算） */
+export const convertToUsd = (amount: number, currency?: string | null, explicitUsd?: number | null, grossAmount?: number): number => {
+    const code = (currency || 'TWD').toUpperCase();
+    if (code === 'USD') return Number(amount || 0);
+    if (explicitUsd && explicitUsd > 0 && grossAmount && grossAmount > 0) {
+        return Number(explicitUsd) * (Number(amount || 0) / Number(grossAmount));
+    }
+    const rate = CURRENCY_TO_USD[code] ?? (1 / USD_TO_TWD_RATE);
+    return Math.round(Number(amount || 0) * rate * 100) / 100;
+};
+
+export const getOrderNetAmountUsd = (
+    order: Pick<AdminOrder, 'status' | 'amount' | 'refund_amount' | 'currency' | 'amount_usd'>
+): number => {
+    const netNative = getOrderNetAmount(order);
+    if (netNative <= 0) return 0;
+    return convertToUsd(netNative, order.currency, order.amount_usd, Number(order.amount || 0));
 };
 
 /** 依 user_id 批次補上 Email */
@@ -181,17 +240,18 @@ export const getAdminOrders = async (options: OrderQueryOptions): Promise<OrderQ
 };
 
 /**
- * 取得完整營收統計、4 大類別實收拆解與 30 日趨勢
+ * 取得完整營收統計（統一折合 USD ＋ 本月分幣別實收明細）與 30 日趨勢
  */
 export const getRevenueBreakdown = async (): Promise<RevenueBreakdown> => {
     const empty: RevenueBreakdown = {
-        todayNet: 0,
-        monthNet: 0,
-        monthRefunded: 0,
+        todayNetUsd: 0,
+        monthNetUsd: 0,
+        monthRefundedUsd: 0,
+        monthByCurrency: [],
         pendingCount: 0,
         totalVipUsers: 0,
         conversionRate: 0,
-        byCategory: { credits: 0, subscription: 0, lifetime: 0, cardStyle: 0 },
+        byCategoryUsd: { credits: 0, subscription: 0, lifetime: 0, cardStyle: 0 },
         dailyTrend: [],
     };
 
@@ -211,7 +271,7 @@ export const getRevenueBreakdown = async (): Promise<RevenueBreakdown> => {
         ] = await Promise.all([
             supabase
                 .from('payment_records')
-                .select('payment_type, amount, refund_amount, status, created_at')
+                .select('payment_type, amount, currency, amount_usd, refund_amount, status, store_environment, created_at')
                 .gte('created_at', (monthStart < thirtyDaysAgo ? monthStart : thirtyDaysAgo).toISOString()),
             supabase
                 .from('payment_records')
@@ -226,59 +286,83 @@ export const getRevenueBreakdown = async (): Promise<RevenueBreakdown> => {
                 .select('*', { count: 'exact', head: true }),
         ]);
 
-        let todayNet = 0;
-        let monthNet = 0;
-        let monthRefunded = 0;
-        const byCategory = { credits: 0, subscription: 0, lifetime: 0, cardStyle: 0 };
+        let todayNetUsd = 0;
+        let monthNetUsd = 0;
+        let monthRefundedUsd = 0;
+        const byCategoryUsd = { credits: 0, subscription: 0, lifetime: 0, cardStyle: 0 };
+        const currencyMap = new Map<string, CurrencySummary>();
 
-        const trendMap = new Map<string, { netAmount: number; refunded: number }>();
+        const trendMap = new Map<string, { netAmountUsd: number; refundedUsd: number }>();
         for (let i = 0; i < 30; i++) {
             const d = new Date(thirtyDaysAgo);
             d.setDate(d.getDate() + i);
-            trendMap.set(d.toISOString().split('T')[0], { netAmount: 0, refunded: 0 });
+            trendMap.set(d.toISOString().split('T')[0], { netAmountUsd: 0, refundedUsd: 0 });
         }
 
         (recent30 || []).forEach((row: any) => {
+            // 沙盒測試訂單不計入正式營收報表
+            if (row.store_environment === 'SANDBOX') return;
+
             const created = new Date(row.created_at);
             const dateKey = created.toISOString().split('T')[0];
-            const net = getOrderNetAmount(row);
-            const refund = row.status === 'refunded'
+            const currency = (row.currency || 'TWD').toUpperCase();
+            const netNative = getOrderNetAmount(row);
+            const refundNative = row.status === 'refunded'
                 ? Number(row.refund_amount || row.amount || 0)
                 : Number(row.refund_amount || 0);
 
+            const netUsd = getOrderNetAmountUsd(row);
+            const refundUsd = refundNative > 0
+                ? convertToUsd(refundNative, currency, row.amount_usd, Number(row.amount || 0))
+                : 0;
+
             if (created >= todayStart) {
-                todayNet += net;
+                todayNetUsd += netUsd;
             }
             if (created >= monthStart) {
-                monthNet += net;
-                monthRefunded += refund;
-                if (row.payment_type === 'credits') byCategory.credits += net;
-                else if (row.payment_type === 'monthly' || row.payment_type === 'yearly') byCategory.subscription += net;
-                else if (row.payment_type === 'lifetime') byCategory.lifetime += net;
-                else if (row.payment_type === 'card_style') byCategory.cardStyle += net;
+                monthNetUsd += netUsd;
+                monthRefundedUsd += refundUsd;
+                if (row.payment_type === 'credits') byCategoryUsd.credits += netUsd;
+                else if (row.payment_type === 'monthly' || row.payment_type === 'yearly') byCategoryUsd.subscription += netUsd;
+                else if (row.payment_type === 'lifetime') byCategoryUsd.lifetime += netUsd;
+                else if (row.payment_type === 'card_style') byCategoryUsd.cardStyle += netUsd;
+
+                if (netNative > 0 || refundNative > 0) {
+                    const cur = currencyMap.get(currency) || { currency, net: 0, refunded: 0, count: 0 };
+                    cur.net += netNative;
+                    cur.refunded += refundNative;
+                    cur.count += 1;
+                    currencyMap.set(currency, cur);
+                }
             }
 
             if (trendMap.has(dateKey)) {
                 const slot = trendMap.get(dateKey)!;
-                slot.netAmount += net;
-                slot.refunded += refund;
+                slot.netAmountUsd += netUsd;
+                slot.refundedUsd += refundUsd;
             }
         });
 
         const conversionRate = totalUsers ? Math.round(((vipCount || 0) / totalUsers) * 1000) / 10 : 0;
 
         return {
-            todayNet,
-            monthNet,
-            monthRefunded,
+            todayNetUsd: Math.round(todayNetUsd * 100) / 100,
+            monthNetUsd: Math.round(monthNetUsd * 100) / 100,
+            monthRefundedUsd: Math.round(monthRefundedUsd * 100) / 100,
+            monthByCurrency: Array.from(currencyMap.values()).sort((a, b) => b.count - a.count),
             pendingCount: pendingCount || 0,
             totalVipUsers: vipCount || 0,
             conversionRate,
-            byCategory,
+            byCategoryUsd: {
+                credits: Math.round(byCategoryUsd.credits * 100) / 100,
+                subscription: Math.round(byCategoryUsd.subscription * 100) / 100,
+                lifetime: Math.round(byCategoryUsd.lifetime * 100) / 100,
+                cardStyle: Math.round(byCategoryUsd.cardStyle * 100) / 100,
+            },
             dailyTrend: Array.from(trendMap.entries()).map(([date, val]) => ({
                 date,
-                netAmount: val.netAmount,
-                refunded: val.refunded,
+                netAmountUsd: Math.round(val.netAmountUsd * 100) / 100,
+                refundedUsd: Math.round(val.refundedUsd * 100) / 100,
             })),
         };
     } catch (err) {
@@ -378,11 +462,15 @@ export const exportOrdersToCsv = (orders: AdminOrder[], filenamePrefix: string =
         '建立時間',
         '用戶Email',
         '商品類型',
+        '商店商品ID',
         '通路',
+        '環境',
         '金流交易編號',
-        '訂單金額(NT$)',
-        '退款金額(NT$)',
-        '實收淨額(NT$)',
+        '幣別',
+        '原幣金額',
+        '原幣退款',
+        '原幣實收淨額',
+        '折合美金淨額(USD)',
         '狀態',
         '退款單號',
         '退款原因',
@@ -402,11 +490,15 @@ export const exportOrdersToCsv = (orders: AdminOrder[], filenamePrefix: string =
         new Date(o.created_at).toLocaleString('zh-TW'),
         o.user_email || o.user_id,
         o.payment_type,
+        o.store_product_id || '',
         o.payment_provider || '',
+        o.store_environment || 'PRODUCTION',
         o.provider_transaction_id || '',
+        (o.currency || 'TWD').toUpperCase(),
         Number(o.amount || 0),
         Number(o.refund_amount || 0),
         getOrderNetAmount(o),
+        getOrderNetAmountUsd(o),
         o.status,
         o.refund_transaction_id || '',
         o.refund_reason || '',
