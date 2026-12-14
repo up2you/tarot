@@ -104,13 +104,14 @@ export const updateSettings = async (updates: Partial<AppSettings>): Promise<boo
  * 檢查是否為管理員
  */
 export const isAdminEmail = async (email: string): Promise<boolean> => {
-    if (!email) return false;
+    const normalized = (email || '').trim().toLowerCase();
+    if (!normalized) return false;
     const settings = await getSettings();
     // 安全預設 (Fail-Closed)：若白名單為空或載入失敗，一律拒絕管理員權限
     if (!settings.admin_emails || settings.admin_emails.length === 0) {
         return false;
     }
-    return settings.admin_emails.includes(email);
+    return settings.admin_emails.some(e => (e || '').trim().toLowerCase() === normalized);
 };
 
 /**

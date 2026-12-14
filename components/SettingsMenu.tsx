@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { useTheme } from '../hooks/useTheme';
 import { supabase } from '../services/supabaseClient';
 import { supabaseSignOut } from '../services/supabaseAuthService';
+import { isAdminEmail } from '../services/settingsService';
 import { isNativePlatform } from '../services/mobileService';
 import { SUPPORTED_LANGUAGES } from '../hooks/i18n';
 
@@ -19,14 +20,16 @@ const SettingsMenu: React.FC = () => {
     const [userEmail, setUserEmail] = useState<string | null>(null);
     const [isAdmin, setIsAdmin] = useState(false);
 
-    // 🔒 管理員郵箱列表（只有這些郵箱才能看到後台管理）
-    const ADMIN_EMAILS = [
-        'alexintab@gmail.com',  // 主管理員
-        'admin@majorarcana.app',
-        // 在這裡添加更多管理員郵箱
-    ];
-
-
+    // 🔒 管理員郵箱檢查（優先讀取 Supabase app_settings.admin_emails，不分大小寫）
+    const checkAdminStatus = async (email: string | null) => {
+        if (!email) {
+            setIsAdmin(false);
+            return;
+        }
+        const normalized = email.trim().toLowerCase();
+        const dbAllowed = await isAdminEmail(normalized);
+        setIsAdmin(dbAllowed || normalized === 'alexintab@gmail.com');
+    };
 
     // 檢查登入狀態
     useEffect(() => {
@@ -35,7 +38,7 @@ const SettingsMenu: React.FC = () => {
             if (user) {
                 setIsLoggedIn(true);
                 setUserEmail(user.email || null);
-                setIsAdmin(ADMIN_EMAILS.includes(user.email || ''));
+                await checkAdminStatus(user.email || null);
             } else {
                 setIsLoggedIn(false);
                 setUserEmail(null);
@@ -45,11 +48,11 @@ const SettingsMenu: React.FC = () => {
         checkAuth();
 
         // 監聽 auth 狀態變化
-        const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+        const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
             if (session?.user) {
                 setIsLoggedIn(true);
                 setUserEmail(session.user.email || null);
-                setIsAdmin(ADMIN_EMAILS.includes(session.user.email || ''));
+                checkAdminStatus(session.user.email || null);
             } else {
                 setIsLoggedIn(false);
                 setUserEmail(null);
@@ -98,15 +101,117 @@ const SettingsMenu: React.FC = () => {
                         onClick={() => setIsOpen(false)}
                     />
 
-                    {/* 選單面板 */}
+                    {/* 選單面板：加上最大高度與捲動，避免底部「後台管理／登出」被螢幕裁切 */}
                     <div
-                        className="absolute top-14 left-0 w-72 rounded-2xl overflow-hidden animate-fade-up"
+                        className="absolute top-14 left-0 w-72 max-h-[calc(100vh-6rem)] overflow-y-auto custom-scrollbar rounded-2xl animate-fade-up"
                         style={{
-                            background: 'rgba(10, 5, 5, 0.95)',
+                            background: 'rgba(10, 5, 5, 0.96)',
                             border: '1px solid rgba(212, 175, 55, 0.3)',
                             boxShadow: '0 10px 40px rgba(0,0,0,0.8)'
                         }}
                     >
+                        {/* 功能導航區塊（置頂，確保個人中心／後台管理／登入登出一目了然） */}
+                        <div className="p-4 border-b border-[#d4af37]/20">
+                            <p className="text-xs font-cinzel tracking-widest text-[#d4af37]/60 uppercase mb-3">
+                                {t('settings.menu')}
+                            </p>
+                            <div className="space-y-1.5">
+                                <a
+                                    href="/profile"
+                                    onClick={(e) => {
+                                        e.preventDefault();
+                                        window.dispatchEvent(new CustomEvent('navigate', { detail: 'profile' }));
+                                        setIsOpen(false);
+                                    }}
+                                    className="w-full p-2.5 rounded-xl text-left transition-all flex items-center gap-3 hover:bg-white/5"
+                                >
+                                    <span className="text-xl">👤</span>
+                                    <span className="text-sm text-[#d4af37]">{t('settings.profile')}</span>
+                                </a>
+                                <a
+                                    href="/card-styles"
+                                    onClick={(e) => {
+                                        e.preventDefault();
+                                        window.dispatchEvent(new CustomEvent('navigate', { detail: 'cardStyles' }));
+                                        setIsOpen(false);
+                                    }}
+                                    className="w-full p-2.5 rounded-xl text-left transition-all flex items-center gap-3 hover:bg-white/5"
+                                >
+                                    <span className="text-xl">🎴</span>
+                                    <span className="text-sm text-[#d4af37]">{t('settings.card_styles')}</span>
+                                </a>
+                                <a
+                                    href="/cards"
+                                    onClick={(e) => {
+                                        e.preventDefault();
+                                        window.location.href = '/cards';
+                                        setIsOpen(false);
+                                    }}
+                                    className="w-full p-2.5 rounded-xl text-left transition-all flex items-center gap-3 hover:bg-white/5"
+                                >
+                                    <span className="text-xl">📖</span>
+                                    <span className="text-sm text-[#d4af37]">{t('settings.card_library')}</span>
+                                </a>
+                                <a
+                                    href="/pricing"
+                                    onClick={(e) => {
+                                        e.preventDefault();
+                                        window.dispatchEvent(new CustomEvent('navigate', { detail: 'pricing' }));
+                                        setIsOpen(false);
+                                    }}
+                                    className="w-full p-2.5 rounded-xl text-left transition-all flex items-center gap-3 hover:bg-white/5"
+                                >
+                                    <span className="text-xl">💎</span>
+                                    <span className="text-sm text-[#d4af37]">{t('settings.upgrade_vip')}</span>
+                                </a>
+
+                                {/* 🔒 後台管理 - 僅 Web 版管理員可見（同分頁跳轉，避免被瀏覽器擋彈窗） */}
+                                {isAdmin && !isNativePlatform() && (
+                                    <a
+                                        href="/admin"
+                                        onClick={(e) => {
+                                            e.preventDefault();
+                                            setIsOpen(false);
+                                            window.location.href = '/admin';
+                                        }}
+                                        className="w-full p-2.5 rounded-xl text-left transition-all flex items-center gap-3 bg-[#d4af37]/10 border border-[#d4af37]/30 hover:bg-[#d4af37]/20"
+                                    >
+                                        <span className="text-xl">⚙️</span>
+                                        <span className="text-sm font-bold text-[#f3e5ab]">{t('settings.admin')}</span>
+                                    </a>
+                                )}
+
+                                {/* 登入/登出區塊 */}
+                                <div className="border-t border-[#d4af37]/20 mt-2 pt-2">
+                                    {isLoggedIn ? (
+                                        <>
+                                            <div className="px-3 py-1.5 text-xs text-gray-400 truncate">
+                                                {userEmail}
+                                            </div>
+                                            <button
+                                                onClick={handleLogout}
+                                                className="w-full p-2.5 rounded-xl text-left transition-all flex items-center gap-3 hover:bg-red-500/10"
+                                            >
+                                                <span className="text-xl">🚪</span>
+                                                <span className="text-sm text-red-400">{t('settings.logout')}</span>
+                                            </button>
+                                        </>
+                                    ) : (
+                                        <button
+                                            onClick={() => {
+                                                window.dispatchEvent(new CustomEvent('navigate', { detail: 'auth' }));
+                                                setIsOpen(false);
+                                            }}
+                                            className="w-full p-2.5 rounded-xl text-left transition-all flex items-center gap-3 hover:bg-white/5"
+                                        >
+                                            <span className="text-xl">🔑</span>
+                                            <span className="text-sm text-green-400">{t('settings.login_register')}</span>
+                                        </button>
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+
                         {/* 主題設定區塊 */}
                         <div className="p-4 border-b border-[#d4af37]/20">
                             <p className="text-xs font-cinzel tracking-widest text-[#d4af37]/60 uppercase mb-3">
@@ -120,11 +225,11 @@ const SettingsMenu: React.FC = () => {
                                             setTheme(theme.id);
                                             setIsOpen(false);
                                         }}
-                                        className={`w-full p-3 rounded-xl text-left transition-all flex items-center gap-3 ${currentTheme === theme.id ? 'bg-[#d4af37]/10 border border-[#d4af37]/40' : 'hover:bg-white/5'
+                                        className={`w-full p-2.5 rounded-xl text-left transition-all flex items-center gap-3 ${currentTheme === theme.id ? 'bg-[#d4af37]/10 border border-[#d4af37]/40' : 'hover:bg-white/5'
                                             }`}
                                     >
                                         <div
-                                            className="w-8 h-8 rounded-full flex items-center justify-center"
+                                            className="w-7 h-7 rounded-full flex items-center justify-center"
                                             style={{
                                                 background: `linear-gradient(135deg, ${theme.primaryColor}30, ${theme.primaryColor}60)`,
                                                 border: `2px solid ${theme.primaryColor}`
@@ -145,130 +250,25 @@ const SettingsMenu: React.FC = () => {
                             </div>
                         </div>
 
-                        {/* 語言切換區塊 */}
-                        <div className="p-4 border-b border-[#d4af37]/20">
-                            <p className="text-xs font-cinzel tracking-widest text-[#d4af37]/60 uppercase mb-3">
+                        {/* 語言切換區塊（精簡兩欄排版） */}
+                        <div className="p-4">
+                            <p className="text-xs font-cinzel tracking-widest text-[#d4af37]/60 uppercase mb-2.5">
                                 {t('settings.language')}
                             </p>
-                            <div className="space-y-1">
+                            <div className="grid grid-cols-2 gap-1.5">
                                 {SUPPORTED_LANGUAGES.map(opt => (
                                     <button
                                         key={opt.code}
                                         onClick={() => i18n.changeLanguage(opt.code)}
-                                        className={`w-full px-3 py-2 rounded-xl text-left transition-all flex items-center gap-3 ${i18n.language === opt.code ? 'bg-amber-500/10 border border-amber-500/30' : 'hover:bg-white/5'
+                                        className={`px-2.5 py-2 rounded-xl text-left transition-all flex items-center gap-1.5 ${i18n.language === opt.code ? 'bg-amber-500/15 border border-amber-500/40' : 'hover:bg-white/5 border border-transparent'
                                             }`}
                                     >
-                                        <span className="text-lg">{opt.flag}</span>
-                                        <span className={`text-sm ${i18n.language === opt.code ? 'text-amber-400' : 'text-[#d4af37]'}`}>
+                                        <span className="text-sm">{opt.flag}</span>
+                                        <span className={`text-xs truncate ${i18n.language === opt.code ? 'text-amber-400 font-bold' : 'text-[#d4af37]'}`}>
                                             {opt.label}
                                         </span>
-                                        {i18n.language === opt.code && (
-                                            <span className="ml-auto text-amber-400 text-xs">✓</span>
-                                        )}
                                     </button>
                                 ))}
-                            </div>
-                        </div>
-
-                        {/* 功能導航區塊 */}
-                        <div className="p-4">
-                            <p className="text-xs font-cinzel tracking-widest text-[#d4af37]/60 uppercase mb-3">
-                                {t('settings.menu')}
-                            </p>
-                            <div className="space-y-2">
-                                <a
-                                    href="/profile"
-                                    onClick={(e) => {
-                                        e.preventDefault();
-                                        window.dispatchEvent(new CustomEvent('navigate', { detail: 'profile' }));
-                                        setIsOpen(false);
-                                    }}
-                                    className="w-full p-3 rounded-xl text-left transition-all flex items-center gap-3 hover:bg-white/5"
-                                >
-                                    <span className="text-xl">👤</span>
-                                    <span className="text-sm text-[#d4af37]">{t('settings.profile')}</span>
-                                </a>
-                                <a
-                                    href="/card-styles"
-                                    onClick={(e) => {
-                                        e.preventDefault();
-                                        window.dispatchEvent(new CustomEvent('navigate', { detail: 'cardStyles' }));
-                                        setIsOpen(false);
-                                    }}
-                                    className="w-full p-3 rounded-xl text-left transition-all flex items-center gap-3 hover:bg-white/5"
-                                >
-                                    <span className="text-xl">🎴</span>
-                                    <span className="text-sm text-[#d4af37]">{t('settings.card_styles')}</span>
-                                </a>
-                                <a
-                                    href="/cards"
-                                    onClick={(e) => {
-                                        e.preventDefault();
-                                        window.location.href = '/cards';
-                                        setIsOpen(false);
-                                    }}
-                                    className="w-full p-3 rounded-xl text-left transition-all flex items-center gap-3 hover:bg-white/5"
-                                >
-                                    <span className="text-xl">📖</span>
-                                    <span className="text-sm text-[#d4af37]">{t('settings.card_library')}</span>
-                                </a>
-                                <a
-                                    href="/pricing"
-                                    onClick={(e) => {
-                                        e.preventDefault();
-                                        window.dispatchEvent(new CustomEvent('navigate', { detail: 'pricing' }));
-                                        setIsOpen(false);
-                                    }}
-                                    className="w-full p-3 rounded-xl text-left transition-all flex items-center gap-3 hover:bg-white/5"
-                                >
-                                    <span className="text-xl">💎</span>
-                                    <span className="text-sm text-[#d4af37]">{t('settings.upgrade_vip')}</span>
-                                </a>
-
-                                {/* 🔒 後台管理 - 僅 Web 版管理員可見（行動端 App 不包含後台） */}
-                                {isAdmin && !isNativePlatform() && (
-                                    <a
-                                        href="/admin"
-                                        onClick={(e) => {
-                                            e.preventDefault();
-                                            window.open('/admin.html', '_blank');
-                                            setIsOpen(false);
-                                        }}
-                                        className="w-full p-3 rounded-xl text-left transition-all flex items-center gap-3 hover:bg-white/5 opacity-60"
-                                    >
-                                        <span className="text-xl">⚙️</span>
-                                        <span className="text-sm text-[#d4af37]">{t('settings.admin')}</span>
-                                    </a>
-                                )}
-
-                                {/* 登入/登出區塊 */}
-                                <div className="border-t border-[#d4af37]/20 mt-2 pt-2">
-                                    {isLoggedIn ? (
-                                        <>
-                                            <div className="px-3 py-2 text-xs text-gray-400 truncate">
-                                                {userEmail}
-                                            </div>
-                                            <button
-                                                onClick={handleLogout}
-                                                className="w-full p-3 rounded-xl text-left transition-all flex items-center gap-3 hover:bg-red-500/10"
-                                            >
-                                                <span className="text-xl">🚪</span>
-                                                <span className="text-sm text-red-400">{t('settings.logout')}</span>
-                                            </button>
-                                        </>
-                                    ) : (
-                                        <button
-                                            onClick={() => {
-                                                window.dispatchEvent(new CustomEvent('navigate', { detail: 'auth' }));
-                                                setIsOpen(false);
-                                            }}
-                                            className="w-full p-3 rounded-xl text-left transition-all flex items-center gap-3 hover:bg-white/5"
-                                        >
-                                            <span className="text-xl">🔑</span>
-                                            <span className="text-sm text-green-400">{t('settings.login_register')}</span>
-                                        </button>
-                                    )}
-                                </div>
                             </div>
                         </div>
                     </div>
