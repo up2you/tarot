@@ -76,7 +76,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(405).json({ error: 'Method Not Allowed' });
   }
 
-  const apiKey = process.env.DEEPSEEK_API_KEY;
+  const apiKey = (process.env.DEEPSEEK_API_KEY || '').trim().replace(/^['"]|['"]$/g, '');
   if (!apiKey) {
     console.error('[api/ai] Missing DEEPSEEK_API_KEY environment variable');
     return res.status(500).json({ error: 'AI service is not configured on server' });
