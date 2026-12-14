@@ -7,12 +7,67 @@
 export const detectScenario = (q: string): string => {
     const lower = q.toLowerCase();
 
-    // 英文關鍵字偵測
-    if (lower.includes('love') || lower.includes('romance') || lower.includes('relationship') || lower.includes('marry') || lower.includes('marriage')) return 'love';
-    if (lower.includes('career') || lower.includes('work') || lower.includes('job') || lower.includes('boss') || lower.includes('interview')) return 'career';
-    if (lower.includes('money') || lower.includes('finance') || lower.includes('wealth') || lower.includes('invest') || lower.includes('loan')) return 'money';
-    if (lower.includes('family') || lower.includes('parent') || lower.includes('brother') || lower.includes('sister')) return 'family';
-    if (lower.includes('study') || lower.includes('exam') || lower.includes('learn') || lower.includes('school') || lower.includes('test')) return 'self';
+    // ==================== 🌐 英文 / 日文 / 韓文多語關鍵字偵測（全部對應資料庫真實 70 個 scenario_key）====================
+    // English
+    if (lower.includes('marry') || lower.includes('marriage') || lower.includes('wedding') || lower.includes('husband') || lower.includes('wife')) return 'love_marriage';
+    if (lower.includes('ex ') || lower.includes('reconcil') || lower.includes('get back together')) return 'love_reunion';
+    if (lower.includes('breakup') || lower.includes('break up') || lower.includes('divorce')) return 'love_breakup';
+    if (lower.includes('cheat') || lower.includes('affair') || lower.includes('third party')) return 'love_affair';
+    if (lower.includes('crush') || lower.includes('secretly like')) return 'love_crush';
+    if (lower.includes('single') || lower.includes('soulmate') || lower.includes('meet someone')) return 'love_single';
+    if (lower.includes('love') || lower.includes('romance') || lower.includes('relationship') || lower.includes('boyfriend') || lower.includes('girlfriend') || lower.includes('dating')) return 'love_feelings';
+    if (lower.includes('interview')) return 'career_interview';
+    if (lower.includes('job hunt') || lower.includes('find a job') || lower.includes('job search')) return 'career_seeking';
+    if (lower.includes('quit') || lower.includes('career change') || lower.includes('switch job')) return 'career_change';
+    if (lower.includes('promot')) return 'career_promotion';
+    if (lower.includes('raise') || lower.includes('salary')) return 'career_raise';
+    if (lower.includes('startup') || lower.includes('business') || lower.includes('entrepreneur')) return 'career_startup';
+    if (lower.includes('career') || lower.includes('work') || lower.includes('job') || lower.includes('boss')) return 'career_current';
+    if (lower.includes('invest') || lower.includes('stock') || lower.includes('crypto')) return 'money_invest';
+    if (lower.includes('loan') || lower.includes('mortgage')) return 'money_loan';
+    if (lower.includes('debt')) return 'money_debt';
+    if (lower.includes('house') || lower.includes('property') || lower.includes('real estate')) return 'money_property';
+    if (lower.includes('rent') || lower.includes('apartment')) return 'house_rent';
+    if (lower.includes('money') || lower.includes('finance') || lower.includes('wealth') || lower.includes('fortune')) return 'money_fortune';
+    if (lower.includes('family') || lower.includes('parent') || lower.includes('brother') || lower.includes('sister')) return 'relation_family';
+    if (lower.includes('friend')) return 'relation_friend';
+    if (lower.includes('colleague') || lower.includes('coworker')) return 'relation_colleague';
+    if (lower.includes('exam') || lower.includes('test') || lower.includes('study') || lower.includes('school')) return 'study_exam';
+    if (lower.includes('health') || lower.includes('sick') || lower.includes('illness')) return 'health_body';
+    if (lower.includes('travel') || lower.includes('trip')) return 'general_travel';
+    if (lower.includes('should i') || lower.includes('decision') || lower.includes('choose')) return 'general_decision';
+
+    // 日本語 (ja)
+    if (lower.includes('結婚') || lower.includes('夫婦')) return 'love_marriage';
+    if (lower.includes('復縁') || lower.includes('元カレ') || lower.includes('元カノ')) return 'love_reunion';
+    if (lower.includes('片思い') || lower.includes('好きな人')) return 'love_crush';
+    if (lower.includes('恋愛') || lower.includes('彼氏') || lower.includes('彼女') || lower.includes('気持ち')) return 'love_feelings';
+    if (lower.includes('転職')) return 'career_change';
+    if (lower.includes('面接')) return 'career_interview';
+    if (lower.includes('就職') || lower.includes('就活')) return 'career_seeking';
+    if (lower.includes('仕事') || lower.includes('キャリア') || lower.includes('職場')) return 'career_current';
+    if (lower.includes('投資') || lower.includes('株')) return 'money_invest';
+    if (lower.includes('金運') || lower.includes('お金') || lower.includes('財運')) return 'money_fortune';
+    if (lower.includes('試験') || lower.includes('受験') || lower.includes('勉強')) return 'study_exam';
+    if (lower.includes('家族') || lower.includes('親')) return 'relation_family';
+    if (lower.includes('友達') || lower.includes('友人')) return 'relation_friend';
+    if (lower.includes('健康') || lower.includes('体調')) return 'health_body';
+
+    // 한국어 (ko)
+    if (lower.includes('결혼') || lower.includes('부부')) return 'love_marriage';
+    if (lower.includes('재회') || lower.includes('전남친') || lower.includes('전여친')) return 'love_reunion';
+    if (lower.includes('짝사랑') || lower.includes('썸')) return 'love_crush';
+    if (lower.includes('연애') || lower.includes('사랑') || lower.includes('속마음') || lower.includes('남친') || lower.includes('여친')) return 'love_feelings';
+    if (lower.includes('이직')) return 'career_change';
+    if (lower.includes('면접')) return 'career_interview';
+    if (lower.includes('취업') || lower.includes('구직')) return 'career_seeking';
+    if (lower.includes('직장') || lower.includes('회사') || lower.includes('커리어')) return 'career_current';
+    if (lower.includes('투자') || lower.includes('주식')) return 'money_invest';
+    if (lower.includes('재물') || lower.includes('금전') || lower.includes('돈')) return 'money_fortune';
+    if (lower.includes('시험') || lower.includes('학업') || lower.includes('공부')) return 'study_exam';
+    if (lower.includes('가족') || lower.includes('부모')) return 'relation_family';
+    if (lower.includes('친구')) return 'relation_friend';
+    if (lower.includes('건강')) return 'health_body';
 
     // ==================== 🌾 豐收/農業/漁牧相關（優先判斷）====================
     if (lower.includes('農') || lower.includes('種植') || lower.includes('收成') ||
@@ -36,38 +91,28 @@ export const detectScenario = (q: string): string => {
       return 'harvest_garden';
     }
 
-    // ==================== 🎲 博弈/賭運/彩券相關（優先判斷）====================
+    // ==================== 🎲 博弈/賭運/彩券相關（直接對應資料庫 general_gamble）====================
     if (lower.includes('樂透') || lower.includes('彩券') || lower.includes('威力彩') ||
-      lower.includes('刮刮樂') || lower.includes('大樂透') || lower.includes('今彩')) {
-      return 'gamble_lottery';
-    }
-    if (lower.includes('撲克') || lower.includes('德州') || lower.includes('21點') ||
-      lower.includes('牌局') || lower.includes('梭哈')) {
-      return 'gamble_card';
-    }
-    if (lower.includes('運彩') || lower.includes('球賽') || lower.includes('賭球') ||
-      lower.includes('賽馬') || lower.includes('世足') || lower.includes('NBA') ||
-      lower.includes('MLB')) {
-      return 'gamble_sport';
-    }
-    if (lower.includes('賭場') || lower.includes('輪盤') || lower.includes('老虎機') ||
-      lower.includes('百家樂') || lower.includes('賭桌')) {
-      return 'gamble_casino';
-    }
-    if (lower.includes('賭') || lower.includes('博弈') || lower.includes('壓大') ||
-      lower.includes('壓小') || lower.includes('輸贏') || lower.includes('手氣') ||
-      lower.includes('下注') || lower.includes('簽牌')) {
-      return 'gamble_luck';
+      lower.includes('刮刮樂') || lower.includes('大樂透') || lower.includes('今彩') ||
+      lower.includes('撲克') || lower.includes('德州') || lower.includes('21點') ||
+      lower.includes('牌局') || lower.includes('梭哈') || lower.includes('運彩') ||
+      lower.includes('球賽') || lower.includes('賭球') || lower.includes('賽馬') ||
+      lower.includes('世足') || lower.includes('賭場') || lower.includes('輪盤') ||
+      lower.includes('老虎機') || lower.includes('百家樂') || lower.includes('賭桌') ||
+      lower.includes('賭') || lower.includes('博弈') || lower.includes('壓大') ||
+      lower.includes('壓小') || lower.includes('手氣') || lower.includes('下注') ||
+      lower.includes('簽牌')) {
+      return 'general_gamble';
     }
 
     // ==================== 🏥 健康相關（最高優先級）====================
-    // 胎兒性別 (優先於懷孕)
+    // 胎兒性別 / 生產 (對應資料庫 health_birth)
     if ((lower.includes('性別') && (lower.includes('胎') || lower.includes('寶寶') || lower.includes('子女'))) ||
       lower.includes('生男') || lower.includes('生女') || lower.includes('男生女生') ||
       lower.includes('是男是女') || lower.includes('是男還是女') || lower.includes('男還是女') ||
-      lower.includes('懷男') || lower.includes('懷女') ||
+      lower.includes('懷男') || lower.includes('懷女') || lower.includes('生產') || lower.includes('順產') ||
       ((lower.includes('男') && lower.includes('女')) && (lower.includes('胎') || lower.includes('懷') || lower.includes('生')))) {
-      return 'health_gender';
+      return 'health_birth';
     }
     // 懷孕/生育
     if (lower.includes('懷孕') || lower.includes('備孕') || lower.includes('受孕') ||
@@ -76,9 +121,13 @@ export const detectScenario = (q: string): string => {
       lower.includes('寶寶') || lower.includes('胎兒') || lower.includes('嬰兒')) {
       return 'health_pregnancy';
     }
+    // 康復/復原 (對應資料庫 health_recovery)
+    if (lower.includes('康復') || lower.includes('復原') || lower.includes('癒合') || lower.includes('痊癒') || lower.includes('好轉')) {
+      return 'health_recovery';
+    }
     // 手術/醫療（包含找醫生）
     if (lower.includes('手術') || lower.includes('開刀') || lower.includes('術後') ||
-      lower.includes('康復') || lower.includes('癒合') || lower.includes('併發症') ||
+      lower.includes('併發症') ||
       (lower.includes('醫生') && (lower.includes('適合') || lower.includes('找')))) {
       return 'health_surgery';
     }
@@ -530,21 +579,33 @@ export const detectScenario = (q: string): string => {
       return 'general_gift';
     }
 
+    // ==================== 🌤️ 天氣 / 未來展望 / 技能學習 ====================
+    if (lower.includes('天氣') || lower.includes('下雨') || lower.includes('颱風')) {
+      return 'general_weather';
+    }
+    if (lower.includes('學新') || lower.includes('技能') || lower.includes('自學') || lower.includes('進修') || lower.includes('課程')) {
+      return 'study_skill';
+    }
+    if (lower.includes('未來') || lower.includes('前景') || lower.includes('接下來')) {
+      return 'general_future';
+    }
+
     return 'general_luck';
   };
 
-  // 🆕 映射位置名稱到 key
+  // 🆕 映射位置名稱到 DB 標準 key
 export const mapPositionToKey = (positionName: string, index: number): string => {
     const keyMap: Record<string, string> = {
       '過去': 'past', '現在': 'present', '未來': 'future',
-      '自己': 'self', '對方': 'other', '結果': 'outcome',
+      '自己': 'self', '自我': 'self', '對方': 'other', '結果': 'outcome',
       '障礙': 'obstacle', '建議': 'advice', '環境': 'environment',
-      '潛意識': 'subconscious',
+      '潛意識': 'hope_fear', '希望與恐懼': 'hope_fear',
+      '核心': 'present', '基礎': 'past', '可能': 'advice',
       '你的心': 'self', '對方的心': 'other', '連結': 'relation', '挑戰': 'obstacle', '指引': 'advice',
       '課題': 'present', '阻礙': 'obstacle', '力量': 'self', '成長': 'future',
-      '一月': 'jan', '二月': 'feb', '三月': 'mar', '四月': 'apr',
-      '五月': 'may', '六月': 'jun', '七月': 'jul', '八月': 'aug',
-      '九月': 'sep', '十月': 'oct', '十一月': 'nov', '十二月': 'dec'
+      '一月': 'monthly', '二月': 'monthly', '三月': 'monthly', '四月': 'monthly',
+      '五月': 'monthly', '六月': 'monthly', '七月': 'monthly', '八月': 'monthly',
+      '九月': 'monthly', '十月': 'monthly', '十一月': 'monthly', '十二月': 'monthly'
     };
-    return keyMap[positionName] || ['past', 'present', 'future', 'self', 'other', 'outcome', 'advice', 'obstacle', 'environment', 'subconscious'][index % 10];
+    return keyMap[positionName] || ['past', 'present', 'future', 'self', 'other', 'outcome', 'advice', 'obstacle', 'environment', 'hope_fear'][index % 10];
   };

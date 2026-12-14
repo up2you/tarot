@@ -13,12 +13,12 @@ import { useTheme } from './hooks/useTheme';
 import { useDisplaySettings } from './hooks/useDisplaySettings';
 import { useCardStyle } from './hooks/useCardStyle';
 import { useThemedSounds } from './components/SoundManager';
-import { createTarotSession, createEasternTarotSession, DeepSeekChat, generateAISummary, generateEasternSummary, ReadingLens } from './services/geminiService';
+import { createTarotSession, DeepSeekChat, generateAISummary } from './services/geminiService';
 import { generateThemedCardArt, isThemeComplete, getCachedArt } from './services/imageService';
 import { initMobileApp, setBackButtonHandler, hapticFeedback, hapticNotification } from './services/mobileService';
 import { saveReading } from './services/historyService';
 import { checkFreeQuota, consumeFreeReading } from './services/userService';
-import { generateFreeReading, getBatchEasternInterpretations, formatEasternReading, buildEasternOracleSummary } from './services/oracleService';
+import { generateFreeReading } from './services/oracleService';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 import { toPng } from 'html-to-image';
@@ -105,15 +105,6 @@ const App: React.FC = () => {
   const [showLanguageMenu, setShowLanguageMenu] = useState(false);
   const [isTypewriter, setIsTypewriter] = useState(false); // 打字機效果播放中（供跳過按鈕使用）
   const [showDailyFirst, setShowDailyFirst] = useState(true); // 首屏：冥想式每日卡入口（改造核心）
-  const [activeLens, setActiveLens] = useState<ReadingLens>(() => {
-    const s = loadSession();
-    const v = s?.activeLens;
-    return v === 'eastern' || v === 'compare' || v === 'western' ? v as ReadingLens : 'western';
-  }); // 🎭 雙透鏡：西方原型 / 東方智慧
-  const [easternReading, setEasternReading] = useState<string | null>(() => {
-    const s = loadSession();
-    return typeof s?.easternReading === 'string' ? s.easternReading as string : null;
-  }); // 東方視角解讀（快取）
   const isPerformingRef = useRef(false);
   const hasRecordedRef = useRef(false); // 防止重複記錄
   const hasConsumedQuotaRef = useRef(false); // 防止重複扣除額度
@@ -189,15 +180,13 @@ const App: React.FC = () => {
         messages,
         selectedSpreadId,
         followUpCount,
-        activeLens,
-        easternReading,
         savedAt: Date.now(),
       };
       sessionStorage.setItem(SESSION_KEY, JSON.stringify(snapshot));
     } catch (e) {
       console.warn('[Session] 保存解讀會話失敗:', e);
     }
-  }, [appState, question, spread, isFlipped, messages, selectedSpreadId, followUpCount, activeLens, easternReading, SESSION_KEY]);
+  }, [appState, question, spread, isFlipped, messages, selectedSpreadId, followUpCount, SESSION_KEY]);
 
   // ⚡ 頁面離開前最後一次保存（切分頁/關閉前）
   useEffect(() => {
@@ -213,8 +202,6 @@ const App: React.FC = () => {
           messages,
           selectedSpreadId,
           followUpCount,
-          activeLens,
-          easternReading,
           savedAt: Date.now(),
         };
         sessionStorage.setItem(SESSION_KEY, JSON.stringify(snapshot));
@@ -232,7 +219,7 @@ const App: React.FC = () => {
       document.removeEventListener('visibilitychange', saveNow);
     };
     // 依賴：每次 state 更新都重新註冊以取得最新閉包
-  }, [appState, question, spread, isFlipped, messages, selectedSpreadId, followUpCount, activeLens, easternReading]);
+  }, [appState, question, spread, isFlipped, messages, selectedSpreadId, followUpCount]);
 
   // ⚡ 恢復：若從 sessionStorage 恢復了解讀，重建 aiChat（讓追問可繼續）
   useEffect(() => {
@@ -685,93 +672,6 @@ const App: React.FC = () => {
     }
   };
 
-  // 🎭 雙透鏡解讀：切換西方原型 / 東方智慧 / 對照模式
-  const handleSwitchLens = async (lens: ReadingLens) => {
-    // 切回西方：直接切換顯示（西方解讀已在 messages 中）
-    if (lens === 'western') {
-      setActiveLens('western');
-      return;
-    }
-
-    // 東方 / 對照模式：若東方解讀尚未生成，先即時生成
-    // 🎭 混合模式：資料庫東方詮釋（所有使用者）+ AI 個人化總結（VIP）
-    if (!easternReading) {
-      try {
-        setIsTyping(true);
-
-        // 1. 從資料庫取得東方詮釋（免費用戶也可用）— 情境化查詢
-        const positions = spread.map(s => t(`spreads:positions.${s.positionId}`, s.position));
-        const spreadDefForScenario = selectedSpreadId ? Object.values(SPREADS).find(s => s.id === selectedSpreadId) : null;
-        const easternScenarioKey = spreadDefForScenario?.defaultScenario || detectScenario(question);
-        const easternMap = await getBatchEasternInterpretations(
-          spread.map(s => ({ cardId: s.card.id, isReversed: s.isReversed })),
-          i18n.language,
-          easternScenarioKey,
-          spread.map(s => s.positionId || mapPositionToKey(s.position, spread.indexOf(s)))
-        );
-
-        if (easternMap.size === 0) {
-          // 資料庫無資料（或語言未匯入）：VIP 用全 AI 生成，免費提示
-          if (!currentUser?.isVip) {
-            toast.info(t('main.lens_vip_only'));
-            setShowUpgradeModal(true);
-            return;
-          }
-          const chat = createEasternTarotSession(question, spread, i18n.language);
-          let fullText = '';
-          await chat.sendMessageStream(
-            { message: t('main.seeking_eastern') },
-            (chunk, accumulated) => {
-              fullText = accumulated;
-              setEasternReading(accumulated);
-              setTimeout(() => chatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }), 50);
-            }
-          );
-          setEasternReading(fullText);
-        } else {
-          // 2. 組合資料庫東方解讀（VIP 稍後以 AI 體用五行總結取代規則總結）
-          const isVip = Boolean(currentUser?.isVip);
-          let easternText = formatEasternReading(spread, easternMap, positions, !isVip, i18n.language);
-
-          // 3. VIP：AI 個人化東方神諭總結（傳入 cardId 以注入精準卦象與體用五行；失敗則平順回退規則總結）
-          if (isVip) {
-            const aiSummary = await generateEasternSummary(
-              question,
-              spread.map((s, idx) => ({
-                cardId: s.card.id,
-                cardName: s.card.nameZh,
-                isReversed: s.isReversed,
-                position: positions[idx] || s.position,
-                interpretation: easternMap.get(`${s.card.id}-${s.isReversed ? 'r' : 'u'}`) || ''
-              })),
-              i18n.language
-            );
-            if (aiSummary) {
-              easternText += '\n\n---\n\n' + aiSummary;
-            } else {
-              const fallbackSummary = buildEasternOracleSummary(spread, positions);
-              if (fallbackSummary) {
-                easternText += '\n\n---\n\n### 🕉️ 體用五行・東方歸一總結\n\n' + fallbackSummary;
-              }
-            }
-          }
-
-          setEasternReading(easternText);
-        }
-      } catch (error) {
-        console.error('Eastern lens error:', error);
-        toast.error(t('main.error_message'));
-        return;
-      } finally {
-        setIsTyping(false);
-      }
-    }
-
-    // 生成完成後切換到目標模式
-    setActiveLens(lens);
-  };
-
-
   // 🆕 格式化神諭解讀結果
   const formatOracleReading = (
     cards: (CardReading & { aiImage?: string })[],
@@ -812,8 +712,6 @@ const App: React.FC = () => {
     setIsFlipped([]);
     setAiChat(null);
     setMessages([]);
-    setEasternReading(null);
-    setActiveLens('western');
     setUserInput('');
     setSelectedSpreadId('three_card'); // 重置為預設牌陣(時間之流)
     setFollowUpCount(0); // 重置追問次數
@@ -1557,44 +1455,6 @@ const App: React.FC = () => {
                   </h2>
                 </div>
 
-                {/* 🎭 雙透鏡視角切換器 */}
-                {!isTypewriter && messages.length > 0 && (
-                  <div className="mb-10 flex justify-center animate-fade-up">
-                    <div className="inline-flex p-1.5 rounded-full bg-[#0a0505]/80 border border-[#d4af37]/30 backdrop-blur-sm">
-                      <button
-                        onClick={() => handleSwitchLens('western')}
-                        className={`px-4 md:px-6 py-2.5 rounded-full font-cinzel text-xs md:text-sm tracking-widest transition-all ${
-                          activeLens === 'western'
-                            ? 'bg-[#d4af37] text-black font-bold shadow-[0_0_20px_rgba(212,175,55,0.4)]'
-                            : 'text-[#d4af37]/60 hover:text-[#d4af37]'
-                        }`}
-                      >
-                        🔮 {t('main.lens_western')}
-                      </button>
-                      <button
-                        onClick={() => handleSwitchLens('eastern')}
-                        className={`px-4 md:px-6 py-2.5 rounded-full font-cinzel text-xs md:text-sm tracking-widest transition-all ${
-                          activeLens === 'eastern'
-                            ? 'bg-[#d4af37] text-black font-bold shadow-[0_0_20px_rgba(212,175,55,0.4)]'
-                            : 'text-[#d4af37]/60 hover:text-[#d4af37]'
-                        }`}
-                      >
-                        ☯️ {t('main.lens_eastern')}
-                      </button>
-                      <button
-                        onClick={() => handleSwitchLens('compare')}
-                        className={`px-4 md:px-6 py-2.5 rounded-full font-cinzel text-xs md:text-sm tracking-widest transition-all ${
-                          activeLens === 'compare'
-                            ? 'bg-[#d4af37] text-black font-bold shadow-[0_0_20px_rgba(212,175,55,0.4)]'
-                            : 'text-[#d4af37]/60 hover:text-[#d4af37]'
-                        }`}
-                      >
-                        ⚖️ {t('main.lens_compare')}
-                      </button>
-                    </div>
-                  </div>
-                )}
-
                 {/* 🎯 摘要先行：首牌卡名金句（設計藍圖：30 秒抓到核心） */}
                 {spread.length > 0 && !isTypewriter && messages.length > 0 && (
                   <div className="mb-12 text-center animate-fade-up">
@@ -1623,37 +1483,8 @@ const App: React.FC = () => {
                   </div>
                 )}
 
-                {/* 🎭 雙透鏡內容區（compare 模式並排兩欄） */}
-                <div className={activeLens === 'compare' ? 'md:grid md:grid-cols-2 md:gap-8' : ''}>
-                {/* 🎭 東方智慧視角解讀（雙透鏡） */}
-                {(activeLens === 'eastern' || activeLens === 'compare') && (
-                  <div className="mb-12 animate-fade-up">
-                    {easternReading ? (
-                      <div className="px-1 md:px-2">
-                        {activeLens === 'compare' && (
-                          <p className="mb-4 text-[10px] font-cinzel tracking-[0.4em] text-[#d4af37]/40 uppercase">
-                            ☯️ {t('main.lens_eastern')}
-                          </p>
-                        )}
-                        <div className="prose-mystic min-h-[200px]" dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(marked.parse(easternReading) as string) }} />
-                      </div>
-                    ) : (
-                      <div className="flex items-center justify-center gap-4 text-[#d4af37]/50 font-cinzel italic text-xl animate-pulse py-16">
-                        <div className="w-2 h-2 bg-[#d4af37] rounded-full animate-bounce"></div>
-                        {t('main.seeking_eastern')}
-                      </div>
-                    )}
-                  </div>
-                )}
-
                 {/* 解讀區：自然流動（移除內嵌滾動，改由頁面滾動承接，閱讀更流暢） */}
-                {(activeLens === 'western' || activeLens === 'compare') && (
                 <div className="px-1 md:px-2">
-                  {activeLens === 'compare' && (
-                    <p className="mb-4 text-[10px] font-cinzel tracking-[0.4em] text-[#d4af37]/40 uppercase">
-                      🔮 {t('main.lens_western')}
-                    </p>
-                  )}
                   <div className="space-y-16">
                     {messages.map((msg, idx) => {
                       // 主要解讀（第一個 model）與打字機階段一致，一律用 markdown 渲染
@@ -1705,8 +1536,6 @@ const App: React.FC = () => {
                     <div ref={chatEndRef} />
                   </div>
                 </div>
-                )}
-                </div>{/* 雙透鏡內容區結束 */}
 
                 {/* 分享按鈕區域 */}
                 <div className="mt-8 pt-8 border-t border-[#d4af37]/20 text-center">
