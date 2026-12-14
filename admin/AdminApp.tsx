@@ -19,7 +19,7 @@ const AdminApp: React.FC = () => {
 
     const renderPage = () => {
         switch (currentPage) {
-            case 'dashboard': return <DashboardPage />;
+            case 'dashboard': return <DashboardPage onNavigate={setCurrentPage} />;
             case 'analytics': return <AnalyticsPage />;
             case 'revenue': return <RevenuePage />;
             case 'customers': return <CustomersPage />;
@@ -28,7 +28,7 @@ const AdminApp: React.FC = () => {
             case 'emails': return <EmailsPage />;
             case 'announcements': return <AnnouncementsPage />;
             case 'settings': return <SettingsPage />;
-            default: return <DashboardPage />;
+            default: return <DashboardPage onNavigate={setCurrentPage} />;
         }
     };
 

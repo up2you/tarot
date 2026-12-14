@@ -7,14 +7,21 @@ import { supabase } from './supabaseClient';
 
 export interface UserProfile {
     id: string;
+    user_id?: string;
     email: string;
     display_name: string | null;
     is_vip: boolean;
     vip_expires_at: string | null;
+    subscription_type?: 'free' | 'credits' | 'monthly' | 'yearly' | 'lifetime' | string;
+    subscription_expires_at?: string | null;
+    credits_balance?: number;
+    free_readings_used?: number;
     free_readings_remaining: number;
     free_readings_monthly_limit: number;
     last_quota_reset_at: string;
     total_readings_count: number;
+    active_card_style?: string;
+    admin_note?: string | null;
     is_active: boolean;
     provider: string;
     created_at: string;

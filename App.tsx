@@ -4,7 +4,9 @@ import { AppState, CardReading, ChatMessage, User, AppTheme } from './types';
 import { MAJOR_ARCANA, SPREADS, CARD_BACK_IMAGE } from './constants';
 import TarotCard from './components/TarotCard';
 import AuthPage from './components/AuthPage';
-import { getSupabaseUser, getSupabaseUserProfile, onSupabaseAuthStateChange } from './services/supabaseAuthService';
+import { getSupabaseUser, getSupabaseUserProfile, onSupabaseAuthStateChange, supabaseSignOut } from './services/supabaseAuthService';
+import { getSettings, isAdminEmail } from './services/settingsService';
+import { getActiveAnnouncements, Announcement } from './services/announcementService';
 import SpreadSelector from './components/SpreadSelector';
 import MobileCardViewer from './components/MobileCardViewer';
 import SettingsMenu from './components/SettingsMenu';
@@ -116,6 +118,54 @@ const App: React.FC = () => {
   const interpretationRef = useRef<HTMLDivElement>(null);
   const shareCardRef = useRef<HTMLDivElement>(null);
   const [showShareCard, setShowShareCard] = useState(false);
+
+  // 🛡️ 全站營運狀態（維護模式、管理員通行、前台公告）
+  const [maintenanceState, setMaintenanceState] = useState<{ active: boolean; message: string }>({
+    active: false,
+    message: '系統維護中，請稍後再試',
+  });
+  const [isCurrentUserAdmin, setIsCurrentUserAdmin] = useState(false);
+  const [announcements, setAnnouncements] = useState<Announcement[]>([]);
+  const [dismissedAnnouncementIds, setDismissedAnnouncementIds] = useState<string[]>([]);
+
+  // 載入後台維護模式設定與啟用中公告
+  useEffect(() => {
+    let active = true;
+    const loadSiteStatus = async () => {
+      try {
+        const [settings, activeAnnouncements] = await Promise.all([
+          getSettings(),
+          getActiveAnnouncements(),
+        ]);
+        if (!active) return;
+        setMaintenanceState({
+          active: Boolean(settings.maintenance_mode),
+          message: settings.maintenance_message || '系統維護中，請稍後再試',
+        });
+        setAnnouncements(activeAnnouncements || []);
+      } catch {
+        // 讀取失敗時維持正常運作，不阻斷使用者
+      }
+    };
+    loadSiteStatus();
+    return () => { active = false; };
+  }, []);
+
+  // 檢查目前登入者是否為管理員（允許管理員在維護模式下預覽通行）
+  useEffect(() => {
+    let active = true;
+    const email = currentUser?.email;
+    if (!email) {
+      setIsCurrentUserAdmin(false);
+      return;
+    }
+    isAdminEmail(email).then((ok) => {
+      if (active) setIsCurrentUserAdmin(ok);
+    }).catch(() => {
+      if (active) setIsCurrentUserAdmin(false);
+    });
+    return () => { active = false; };
+  }, [currentUser?.email]);
 
   const syncLocalAssets = useCallback(async (user: User) => {
     const theme = user.theme || AppTheme.BAROQUE;
@@ -294,6 +344,15 @@ const App: React.FC = () => {
         // 用戶已登入（包括 OAuth callback 返回）
         const profile = await getSupabaseUserProfile(authUser.id);
 
+        // 🚫 帳號停權檢查：後台停用的帳號立刻強制登出並提示
+        if (profile && profile.is_active === false) {
+          await supabaseSignOut();
+          setCurrentUser(null);
+          setAppState(AppState.AUTH);
+          toast.error('此帳號已被停用，如有疑問請聯繫客服 support@majorarcana.app');
+          return;
+        }
+
         const appUser: User = {
           username: authUser.email,
           email: authUser.email,
@@ -365,6 +424,15 @@ const App: React.FC = () => {
       if (!supabaseUser) return;
 
       const profile = await getSupabaseUserProfile(supabaseUser.id);
+
+      // 🚫 帳號停權檢查
+      if (profile && profile.is_active === false) {
+        await supabaseSignOut();
+        setCurrentUser(null);
+        setAppState(AppState.AUTH);
+        toast.error('此帳號已被停用，如有疑問請聯繫客服 support@majorarcana.app');
+        return;
+      }
 
       // 轉換為 App 的 User 類型
       const appUser: User = {
@@ -925,12 +993,87 @@ const App: React.FC = () => {
     );
   }
 
+  // 🔧 全站維護模式攔截（管理員仍可通行，一般用戶顯示維護頁）
+  if (maintenanceState.active && !isCurrentUserAdmin) {
+    return (
+      <div className="min-h-screen mystic-gradient flex flex-col items-center justify-center p-8 text-center">
+        <div className="max-w-md w-full bg-black/70 border border-[#d4af37]/40 rounded-2xl p-8 shadow-2xl backdrop-blur-md">
+          <div className="text-5xl mb-4">🕯️</div>
+          <h1 className="text-2xl font-cinzel font-black tracking-widest gold-text-shimmer mb-2">
+            AETHERIS
+          </h1>
+          <p className="text-amber-300/90 text-sm tracking-widest uppercase mb-6">
+            系統維護中 · Maintenance
+          </p>
+          <p className="text-gray-200 leading-relaxed mb-8 whitespace-pre-line">
+            {maintenanceState.message}
+          </p>
+          <div className="flex flex-col gap-3">
+            <button
+              onClick={() => window.location.reload()}
+              className="w-full py-2.5 px-4 rounded-xl bg-[#d4af37]/20 border border-[#d4af37]/50 text-[#f3e5ab] hover:bg-[#d4af37]/30 transition-all text-sm font-medium"
+            >
+              重新整理
+            </button>
+            <a
+              href="/admin"
+              className="text-xs text-gray-500 hover:text-amber-400 transition-colors"
+            >
+              管理員入口
+            </a>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   // ==================== 渲染 ====================
   const allFlipped = isFlipped.length > 0 && isFlipped.every(v => v);
   const cardsDrawn = spread.length > 0;
+  const activeAnnouncement = announcements.find((a) => !dismissedAnnouncementIds.includes(a.id));
 
   return (
     <div className="min-h-screen flex flex-col items-center py-20 px-4 relative">
+      {/* 📢 後台公告橫幅（若管理員於維護模式預覽則顯示提醒） */}
+      {(activeAnnouncement || (maintenanceState.active && isCurrentUserAdmin)) && (
+        <div
+          className="fixed left-1/2 -translate-x-1/2 z-[90] max-w-xl w-[calc(100%-8.5rem)] sm:w-[calc(100%-16rem)] pointer-events-auto"
+          style={{ top: 'calc(1.25rem + env(safe-area-inset-top, 0px))' }}
+        >
+          {maintenanceState.active && isCurrentUserAdmin && (
+            <div className="mb-1.5 px-3 py-1 rounded-full bg-yellow-500/20 border border-yellow-500/50 text-yellow-200 text-xs text-center backdrop-blur-md">
+              🔧 維護模式已開啟（管理員預覽通行中）
+            </div>
+          )}
+          {activeAnnouncement && (
+            <div
+              className={`flex items-center justify-between gap-3 px-4 py-2 rounded-full border shadow-lg backdrop-blur-md text-xs sm:text-sm ${
+                activeAnnouncement.type === 'warning'
+                  ? 'bg-red-950/85 border-red-500/50 text-red-200'
+                  : activeAnnouncement.type === 'promo'
+                    ? 'bg-amber-950/85 border-amber-400/60 text-amber-200'
+                    : activeAnnouncement.type === 'system'
+                      ? 'bg-purple-950/85 border-purple-400/50 text-purple-200'
+                      : 'bg-black/80 border-[#d4af37]/40 text-[#f3e5ab]'
+              }`}
+            >
+              <span className="truncate">
+                <span className="mr-1.5">
+                  {activeAnnouncement.type === 'warning' ? '⚠️' : activeAnnouncement.type === 'promo' ? '🎁' : activeAnnouncement.type === 'system' ? '🛠️' : '📢'}
+                </span>
+                {activeAnnouncement.content}
+              </span>
+              <button
+                onClick={() => setDismissedAnnouncementIds((prev) => [...prev, activeAnnouncement.id])}
+                className="shrink-0 text-white/60 hover:text-white px-1"
+                aria-label="關閉公告"
+              >
+                ✕
+              </button>
+            </div>
+          )}
+        </div>
+      )}
       {/* 分享圖卡（隱藏，用於生成圖片） */}
       {showShareCard && (
         <div className="fixed -left-[9999px] top-0 z-[-1]">

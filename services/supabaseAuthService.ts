@@ -26,6 +26,7 @@ export interface SupabaseUserProfile {
     free_readings_used?: number;
     active_card_style: string;
     total_readings_count?: number; // 累計占卜總次數
+    is_active?: boolean;           // 帳號是否啟用（false 表示已停用封鎖）
     created_at: string;
 }
 

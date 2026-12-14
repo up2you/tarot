@@ -13,8 +13,22 @@ import {
     getConversionStats,
 } from '../../services/analyticsService';
 
-// 牌陣名稱對照
+// 牌陣名稱對照（涵蓋 constants.tsx 實際 ID 與歷史舊鍵）
 const spreadLabels: Record<string, string> = {
+    'single_card': '今日指引（單牌）',
+    'three_card': '時間之流（三牌）',
+    'celtic_cross': '凱爾特十字',
+    'yearly': '年度運勢（12月）',
+    'love_quick': '戀愛快問',
+    'love_analysis': '關係解析',
+    'love_reunion': '復合可能',
+    'career_direction': '職涯方向',
+    'money_quick': '財運速看',
+    'self_exploration': '靈魂探索',
+    'self_lesson': '課題解析',
+    'family_harmony': '家庭和諧',
+    'relationship': '人際關係',
+    // 舊鍵相容
     'single': '單牌占卜',
     'three-card': '三牌占卜',
     'celtic-cross': '凱爾特十字',
@@ -51,13 +65,22 @@ const StatCard: React.FC<{
     </div>
 );
 
+// 靜態 Tailwind 顏色對應（避免 build 時 purge 動態模板類別）
+const BAR_COLOR_CLASSES: Record<'amber' | 'purple' | 'green' | 'blue', string> = {
+    amber: 'bg-amber-500/60 hover:bg-amber-400',
+    purple: 'bg-purple-500/60 hover:bg-purple-400',
+    green: 'bg-green-500/60 hover:bg-green-400',
+    blue: 'bg-blue-500/60 hover:bg-blue-400',
+};
+
 // 長條圖元件
 const BarChart: React.FC<{
     data: { label: string; value: number }[];
-    color?: string;
+    color?: 'amber' | 'purple' | 'green' | 'blue';
     isLoading?: boolean;
 }> = ({ data, color = 'amber', isLoading }) => {
     const maxValue = Math.max(...data.map(d => d.value), 1);
+    const barClass = BAR_COLOR_CLASSES[color] || BAR_COLOR_CLASSES.amber;
 
     if (isLoading) {
         return (
@@ -75,10 +98,14 @@ const BarChart: React.FC<{
     return (
         <div className="h-64 flex items-end justify-around gap-2">
             {data.map((d, i) => (
-                <div key={i} className="flex-1 flex flex-col items-center">
+                <div key={i} className="flex-1 h-full flex flex-col items-center justify-end group">
+                    <span className="text-xs text-gray-400 mb-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                        {d.value}
+                    </span>
                     <div
-                        className={`w-full bg-${color}-500/50 rounded-t-lg transition-all hover:bg-${color}-500`}
-                        style={{ height: `${(d.value / maxValue) * 100}%`, minHeight: d.value > 0 ? '4px' : '0' }}
+                        className={`w-full ${barClass} rounded-t-lg transition-all`}
+                        style={{ height: `${(d.value / maxValue) * 85}%`, minHeight: d.value > 0 ? '4px' : '0' }}
+                        title={`${d.label}: ${d.value}`}
                     />
                     <span className="text-gray-500 text-xs mt-2">{d.label}</span>
                 </div>

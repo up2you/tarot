@@ -398,7 +398,7 @@ const SettingsPage: React.FC = () => {
                             className="w-full bg-gray-900 border border-gray-700 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-amber-500"
                             rows={4}
                         />
-                        <p className="text-gray-500 text-xs mt-1">每行一個 Email（留空則允許所有人進入後台）</p>
+                        <p className="text-gray-500 text-xs mt-1">每行一個 Email（留空則基於安全預設禁止所有人進入後台）</p>
                     </div>
                 </div>
             </div>
