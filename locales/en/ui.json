@@ -159,7 +159,8 @@
     "admin": "Admin Panel",
     "logout": "Sign Out",
     "login_register": "Sign In / Register",
-    "language": "Language"
+    "language": "Language",
+    "switch_deck": "Switch Tarot Deck"
   },
   "history": {
     "title": "Reading History",
@@ -301,7 +302,14 @@
     "already_owned": "You already own this style",
     "style_switched": "Style switched successfully",
     "footer_note1": "🎨 All styles are one-time purchases and yours forever",
-    "footer_note2": "Even if your subscription pauses, purchased styles remain available upon renewal"
+    "footer_note2": "Even if your subscription pauses, purchased styles remain available upon renewal",
+    "my_decks": "My Decks",
+    "switched_to": "Switched to \"{{name}}\" deck",
+    "quick_switcher_title": "Switch My Tarot Deck",
+    "quick_switcher_subtitle": "{{count}} owned decks · Tap any deck to apply instantly",
+    "more_decks_in_shop": "✨ {{count}} more exclusive decks available in the Shop",
+    "explore_shop_hint": "✨ Buy once, keep forever — switch decks anytime",
+    "visit_shop": "Open Deck Shop"
   },
   "spread_selector": {
     "today_question": "What do you wish to know today?",

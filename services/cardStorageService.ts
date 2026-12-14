@@ -1,12 +1,16 @@
 /**
  * 牌面儲存服務
- * 使用 Supabase Storage 儲存牌面圖片
+ * 使用 Supabase Storage 儲存牌面圖片，並自動同步完成度與商店封面／樣本圖
  */
 
 import { supabase } from './supabaseClient';
-import { updateStyleProgress } from './cardStyleService';
+import {
+    CARD_IMAGES_BUCKET,
+    SHOWCASE_CARD_INDICES,
+    updateStyleProgress,
+} from './cardStyleService';
 
-const BUCKET_NAME = 'card-images';
+const BUCKET_NAME = CARD_IMAGES_BUCKET;
 
 // 快取 bucket 狀態，避免重複檢查
 let bucketVerified = false;
@@ -19,32 +23,26 @@ export interface CardImageInfo {
 }
 
 /**
- * 檢查 bucket 是否可用（不嘗試創建，因為前端沒有權限）
- * Bucket 需要在 Supabase Dashboard 手動創建
+ * 檢查 bucket 是否可用（Bucket 需要在 Supabase Dashboard 建立）
  */
 const ensureBucket = async (): Promise<boolean> => {
-    // 如果已驗證過，直接返回
     if (bucketVerified) {
         return true;
     }
 
     try {
-        // 嘗試列出 bucket 根目錄來驗證 bucket 存在
         const { error } = await supabase.storage
             .from(BUCKET_NAME)
             .list('', { limit: 1 });
 
         if (error) {
-            // 如果是 bucket 不存在的錯誤，顯示提示
             if (error.message?.includes('not found') || error.message?.includes('does not exist')) {
-                console.error(`[CardStorage] Bucket "${BUCKET_NAME}" 不存在，請在 Supabase Dashboard 手動創建`);
+                console.error(`[CardStorage] Bucket "${BUCKET_NAME}" 不存在，請在 Supabase Dashboard 手動建立`);
                 return false;
             }
-            // 其他錯誤可能是權限問題，但 bucket 可能存在
             console.warn('[CardStorage] Bucket check warning:', error.message);
         }
 
-        // 標記為已驗證
         bucketVerified = true;
         return true;
     } catch (err) {
@@ -55,7 +53,7 @@ const ensureBucket = async (): Promise<boolean> => {
 
 /**
  * 將圖片檔案轉換為 WebP 格式並縮放（在瀏覽器端執行）
- * 目標寬度為 768px (原圖 1536x2752 的 50%)
+ * 目標寬度上限 768px（保留清晰細節同時減輕行動端流量）
  */
 const convertToWebP = async (file: File): Promise<Blob> => {
     return new Promise((resolve, reject) => {
@@ -64,8 +62,7 @@ const convertToWebP = async (file: File): Promise<Blob> => {
             const img = new Image();
             img.onload = () => {
                 const canvas = document.createElement('canvas');
-                
-                // 設定縮放比例
+
                 const MAX_WIDTH = 768;
                 let targetWidth = img.width;
                 let targetHeight = img.height;
@@ -73,31 +70,29 @@ const convertToWebP = async (file: File): Promise<Blob> => {
                 if (img.width > MAX_WIDTH) {
                     const scaleFactor = MAX_WIDTH / img.width;
                     targetWidth = MAX_WIDTH;
-                    targetHeight = img.height * scaleFactor;
+                    targetHeight = Math.round(img.height * scaleFactor);
                 }
 
                 canvas.width = targetWidth;
                 canvas.height = targetHeight;
-                
+
                 const ctx = canvas.getContext('2d');
                 if (!ctx) {
                     reject(new Error('Canvas context not available'));
                     return;
                 }
 
-                // 使用高品質的縮放處理
                 ctx.imageSmoothingEnabled = true;
                 ctx.imageSmoothingQuality = 'high';
-                
                 ctx.drawImage(img, 0, 0, targetWidth, targetHeight);
-                
+
                 canvas.toBlob((blob) => {
                     if (blob) {
                         resolve(blob);
                     } else {
                         reject(new Error('Canvas toBlob failed'));
                     }
-                }, 'image/webp', 0.85); // 品質設為 0.85 以保留更多細節
+                }, 'image/webp', 0.85);
             };
             img.onerror = () => reject(new Error('Image load failed'));
             img.src = e.target?.result as string;
@@ -107,14 +102,14 @@ const convertToWebP = async (file: File): Promise<Blob> => {
     });
 };
 
-
 /**
  * 上傳單張牌面圖片
  */
 export const uploadCardImage = async (
     styleId: string,
     cardIndex: number,  // 0-21 for cards, -1 for back
-    file: File
+    file: File,
+    options?: { skipProgressSync?: boolean }
 ): Promise<string | null> => {
     try {
         await ensureBucket();
@@ -133,30 +128,26 @@ export const uploadCardImage = async (
             ? `${styleId}/back.webp`
             : `${styleId}/${cardIndex}.webp`;
 
-        // 上傳檔案
         const { error: uploadError } = await supabase.storage
             .from(BUCKET_NAME)
             .upload(fileName, uploadBlob, {
                 cacheControl: '31536000',
-                upsert: true, // 覆蓋已存在的檔案
-                contentType: 'image/webp'
+                upsert: true,
+                contentType: 'image/webp',
             });
-
 
         if (uploadError) {
             console.error('[CardStorage] Upload failed:', uploadError);
             return null;
         }
 
-        // 取得公開 URL
         const { data: { publicUrl } } = supabase.storage
             .from(BUCKET_NAME)
             .getPublicUrl(fileName);
 
-        console.debug('[CardStorage] Uploaded:', fileName);
-
-        // 更新風格上傳進度
-        await updateProgress(styleId);
+        if (!options?.skipProgressSync) {
+            await syncStyleMetadataFromStorage(styleId);
+        }
 
         return publicUrl;
     } catch (err) {
@@ -166,7 +157,7 @@ export const uploadCardImage = async (
 };
 
 /**
- * 批量上傳牌面圖片
+ * 批量上傳牌面圖片（全部上傳完後統一同步一次資料庫進度與封面圖）
  */
 export const uploadCardImages = async (
     styleId: string,
@@ -177,13 +168,17 @@ export const uploadCardImages = async (
     let failed = 0;
 
     for (const { cardIndex, file } of files) {
-        const url = await uploadCardImage(styleId, cardIndex, file);
+        const url = await uploadCardImage(styleId, cardIndex, file, { skipProgressSync: true });
         if (url) {
             urls.set(cardIndex, url);
             success++;
         } else {
             failed++;
         }
+    }
+
+    if (success > 0) {
+        await syncStyleMetadataFromStorage(styleId);
     }
 
     return { success, failed, urls };
@@ -200,7 +195,7 @@ export const getStyleCardImages = async (
     try {
         const { data: files, error } = await supabase.storage
             .from(BUCKET_NAME)
-            .list(styleId);
+            .list(styleId, { limit: 100 });
 
         if (error || !files) {
             return urls;
@@ -211,17 +206,18 @@ export const getStyleCardImages = async (
                 .from(BUCKET_NAME)
                 .getPublicUrl(`${styleId}/${file.name}`);
 
-            // 解析 cardIndex
-            if (file.name === 'back.webp' || file.name === 'back.png') {
+            if (file.name === 'back.webp' || file.name === 'back.png' || file.name === 'back.jpg') {
                 urls.set(-1, publicUrl);
             } else {
-                const match = file.name.match(/^(\d+)\.(webp|png)$/);
+                const match = file.name.match(/^(\d+)\.(webp|png|jpg|jpeg)$/);
                 if (match) {
-                    urls.set(parseInt(match[1]), publicUrl);
+                    const idx = parseInt(match[1], 10);
+                    if (idx >= 0 && idx <= 21) {
+                        urls.set(idx, publicUrl);
+                    }
                 }
             }
         }
-
     } catch (err) {
         console.error('[CardStorage] getStyleCardImages error:', err);
     }
@@ -238,20 +234,18 @@ export const checkStyleCompletion = async (
     const urls = await getStyleCardImages(styleId);
     const missingIndices: number[] = [];
 
-    // 檢查 0-21 張牌
     for (let i = 0; i <= 21; i++) {
         if (!urls.has(i)) {
             missingIndices.push(i);
         }
     }
 
-    // 檢查牌背
     if (!urls.has(-1)) {
         missingIndices.push(-1);
     }
 
     return {
-        total: 23, // 22 cards + 1 back
+        total: 23,
         uploaded: 23 - missingIndices.length,
         missingIndices,
     };
@@ -273,17 +267,12 @@ export const deleteCardImage = async (
             .from(BUCKET_NAME)
             .remove([fileName]);
 
-
         if (error) {
             console.error('[CardStorage] Delete failed:', error);
             return false;
         }
 
-        console.debug('[CardStorage] Deleted:', fileName);
-
-        // 更新風格上傳進度
-        await updateProgress(styleId);
-
+        await syncStyleMetadataFromStorage(styleId);
         return true;
     } catch (err) {
         console.error('[CardStorage] deleteCardImage error:', err);
@@ -298,11 +287,11 @@ export const deleteStyleImages = async (styleId: string): Promise<boolean> => {
     try {
         const { data: files } = await supabase.storage
             .from(BUCKET_NAME)
-            .list(styleId);
+            .list(styleId, { limit: 100 });
 
         if (!files || files.length === 0) return true;
 
-        const filePaths = files.map(f => `${styleId}/${f.name}`);
+        const filePaths = files.map((f) => `${styleId}/${f.name}`);
         const { error } = await supabase.storage
             .from(BUCKET_NAME)
             .remove(filePaths);
@@ -312,11 +301,7 @@ export const deleteStyleImages = async (styleId: string): Promise<boolean> => {
             return false;
         }
 
-        console.debug('[CardStorage] Deleted style:', styleId);
-
-        // 更新風格上傳進度（應該變成 0）
-        await updateProgress(styleId);
-
+        await updateStyleProgress(styleId, 0, null, []);
         return true;
     } catch (err) {
         console.error('[CardStorage] deleteStyleImages error:', err);
@@ -325,20 +310,68 @@ export const deleteStyleImages = async (styleId: string): Promise<boolean> => {
 };
 
 /**
- * 更新風格上傳進度（內部函數）
- * 上傳或刪除圖片後自動呼叫
+ * 掃描 Storage 並自動同步風格上傳進度、完成狀態、商店封面圖與展示樣本圖
  */
-const updateProgress = async (styleKey: string): Promise<void> => {
+export const syncStyleMetadataFromStorage = async (
+    styleKey: string,
+    options?: { forceResetCover?: boolean }
+): Promise<{
+    uploadedCount: number;
+    isComplete: boolean;
+    previewUrl: string | null;
+    sampleUrls: string[];
+}> => {
     try {
-        // 取得當前已上傳的圖片數量
         const images = await getStyleCardImages(styleKey);
-        const uploadedCount = images.size;
 
-        // 更新資料庫
-        await updateStyleProgress(styleKey, uploadedCount);
+        // 精準計算 0..21 + (-1) 牌背共 23 張
+        let uploadedCount = 0;
+        for (let i = 0; i <= 21; i++) {
+            if (images.has(i)) uploadedCount++;
+        }
+        if (images.has(-1)) uploadedCount++;
 
-        console.debug(`[CardStorage] Updated progress for ${styleKey}: ${uploadedCount}/23`);
+        // 挑選展示樣本圖（優先：愚者、魔術師、女教皇、星星、太陽、世界，不足則補其他已上傳牌）
+        const sampleUrls: string[] = [];
+        for (const idx of SHOWCASE_CARD_INDICES) {
+            const url = images.get(idx);
+            if (url) sampleUrls.push(url);
+        }
+        if (sampleUrls.length < 6) {
+            for (let i = 0; i <= 21 && sampleUrls.length < 6; i++) {
+                const url = images.get(i);
+                if (url && !sampleUrls.includes(url)) {
+                    sampleUrls.push(url);
+                }
+            }
+        }
+
+        // 檢查是否已有手動指定封面圖
+        let previewUrl: string | null | undefined = undefined;
+        if (options?.forceResetCover) {
+            previewUrl = images.get(17) || images.get(0) || sampleUrls[0] || images.get(-1) || null;
+        } else {
+            const { data: existing } = await supabase
+                .from('card_styles')
+                .select('preview_image_url')
+                .eq('style_key', styleKey)
+                .maybeSingle();
+
+            if (!existing?.preview_image_url) {
+                previewUrl = images.get(17) || images.get(0) || sampleUrls[0] || images.get(-1) || null;
+            }
+        }
+
+        await updateStyleProgress(styleKey, uploadedCount, previewUrl, sampleUrls);
+
+        return {
+            uploadedCount,
+            isComplete: uploadedCount >= 23,
+            previewUrl: previewUrl ?? null,
+            sampleUrls,
+        };
     } catch (err) {
-        console.error('[CardStorage] updateProgress error:', err);
+        console.error('[CardStorage] syncStyleMetadataFromStorage error:', err);
+        return { uploadedCount: 0, isComplete: false, previewUrl: null, sampleUrls: [] };
     }
 };

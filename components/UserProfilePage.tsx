@@ -14,6 +14,10 @@ import {
 } from '../services/supabaseAuthService';
 import {
     getStylesWithOwnership,
+    getLocalizedStyleName,
+    resolveStyleBackUrl,
+    resolveStylePreviewUrl,
+    setActiveStyle,
     StyleWithOwnership
 } from '../services/cardStyleService';
 import { getUserReadings, Reading } from '../services/followUpService';
@@ -28,7 +32,10 @@ interface UserProfilePageProps {
 const UserProfilePage: React.FC<UserProfilePageProps> = ({ onClose, onNavigate }) => {
     const { t, i18n } = useTranslation();
     const [profile, setProfile] = useState<SupabaseUserProfile | null>(null);
+    const [allStylesCount, setAllStylesCount] = useState<number>(1);
     const [ownedStyles, setOwnedStyles] = useState<StyleWithOwnership[]>([]);
+    const [switchingKey, setSwitchingKey] = useState<string | null>(null);
+    const [styleFeedback, setStyleFeedback] = useState<string | null>(null);
     const [recentReadings, setRecentReadings] = useState<Reading[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [activeTab, setActiveTab] = useState<'overview' | 'styles' | 'history'>('overview');
@@ -73,6 +80,7 @@ const UserProfilePage: React.FC<UserProfilePageProps> = ({ onClose, onNavigate }
             // 取得擁有的牌面風格（可能失敗，忽略錯誤）
             try {
                 const styles = await getStylesWithOwnership(user.id);
+                setAllStylesCount(styles.length);
                 setOwnedStyles(styles.filter(s => s.is_owned));
             } catch (e) {
                 console.warn('[UserProfilePage] getStylesWithOwnership failed, using empty array');
@@ -92,6 +100,29 @@ const UserProfilePage: React.FC<UserProfilePageProps> = ({ onClose, onNavigate }
         }
 
         setIsLoading(false);
+    };
+
+    const handleSwitchOwnedStyle = async (style: StyleWithOwnership) => {
+        if (!profile?.user_id || switchingKey) return;
+        if (profile.active_card_style === style.style_key) return;
+
+        setSwitchingKey(style.style_key);
+        setStyleFeedback(null);
+        try {
+            const ok = await setActiveStyle(profile.user_id, style.style_key);
+            if (ok) {
+                setProfile((prev) => prev ? { ...prev, active_card_style: style.style_key } : prev);
+                const name = getLocalizedStyleName(style, i18n.language);
+                setStyleFeedback(
+                    (i18n.language === 'zh-TW' || i18n.language === 'zh-CN')
+                        ? `✓ 已切換至「${name}」牌組`
+                        : `✓ Switched to "${name}" deck`
+                );
+                setTimeout(() => setStyleFeedback(null), 3000);
+            }
+        } finally {
+            setSwitchingKey(null);
+        }
     };
 
     const handleLogout = async () => {
@@ -261,10 +292,19 @@ const UserProfilePage: React.FC<UserProfilePageProps> = ({ onClose, onNavigate }
                                 <p className="text-gray-400 text-sm">{t('profile_page.owned_styles')}</p>
                                 <p className="text-2xl font-bold text-purple-400 mt-1">{ownedStyles.length} {t('profile_page.styles_unit')}</p>
                             </div>
-                            <div className="bg-gray-800 rounded-xl p-4 border border-gray-700">
+                            <button
+                                type="button"
+                                onClick={() => setActiveTab('styles')}
+                                className="bg-gray-800 rounded-xl p-4 border border-gray-700 hover:border-amber-500/50 text-left transition-colors"
+                            >
                                 <p className="text-gray-400 text-sm">{t('profile_page.active_style')}</p>
-                                <p className="text-lg font-bold text-white mt-1">{displayProfile.active_card_style || 'classic'}</p>
-                            </div>
+                                <p className="text-lg font-bold text-amber-400 mt-1 truncate">
+                                    {(() => {
+                                        const matched = ownedStyles.find(s => s.style_key === (displayProfile.active_card_style || 'classic'));
+                                        return matched ? getLocalizedStyleName(matched, i18n.language) : (displayProfile.active_card_style || 'classic');
+                                    })()}
+                                </p>
+                            </button>
                         </div>
 
                         {/* 快捷操作 */}
@@ -284,7 +324,7 @@ const UserProfilePage: React.FC<UserProfilePageProps> = ({ onClose, onNavigate }
                             >
                                 <div className="text-2xl mb-2">🎴</div>
                                 <h3 className="font-bold text-lg text-white">{t('profile_page.card_style_shop')}</h3>
-                                <p className="text-gray-400 text-sm">{t('profile_page.shop_desc', { count: 32 })}</p>
+                                <p className="text-gray-400 text-sm">{t('profile_page.shop_desc', { count: allStylesCount })}</p>
                             </button>
                         </div>
 
@@ -400,29 +440,74 @@ const UserProfilePage: React.FC<UserProfilePageProps> = ({ onClose, onNavigate }
                             </button>
                         </div>
 
+                        {styleFeedback && (
+                            <div className="px-4 py-2.5 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-sm">
+                                {styleFeedback}
+                            </div>
+                        )}
+
                         {ownedStyles.length > 0 ? (
                             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                                {ownedStyles.map((style) => (
-                                    <div
-                                        key={style.id}
-                                        className={`bg-gray-800 rounded-xl overflow-hidden border-2 ${profile?.active_card_style === style.style_key
-                                            ? 'border-amber-500'
-                                            : 'border-gray-700'
-                                            }`}
-                                    >
-                                        <div className="h-24 bg-gray-700 flex items-center justify-center text-4xl">
-                                            🎴
+                                {ownedStyles.map((style) => {
+                                    const isActive = (profile?.active_card_style || 'classic') === style.style_key;
+                                    const isBusy = switchingKey === style.style_key;
+                                    const displayName = getLocalizedStyleName(style, i18n.language);
+                                    return (
+                                        <div
+                                            key={style.id}
+                                            onClick={() => handleSwitchOwnedStyle(style)}
+                                            className={`bg-gray-800 rounded-xl overflow-hidden border-2 transition-all cursor-pointer hover:scale-[1.02] ${isActive
+                                                ? 'border-amber-500 shadow-lg shadow-amber-500/15'
+                                                : 'border-gray-700 hover:border-amber-500/50'
+                                                }`}
+                                        >
+                                            <div className="relative aspect-[3/4] bg-gray-700 overflow-hidden">
+                                                <img
+                                                    src={resolveStylePreviewUrl(style)}
+                                                    alt={displayName}
+                                                    className="w-full h-full object-cover"
+                                                    loading="lazy"
+                                                />
+                                                <div className="absolute bottom-2 right-2 w-8 h-12 rounded overflow-hidden border border-amber-400/70 shadow">
+                                                    <img
+                                                        src={resolveStyleBackUrl(style.style_key)}
+                                                        alt="back"
+                                                        className="w-full h-full object-cover"
+                                                        loading="lazy"
+                                                    />
+                                                </div>
+                                                {isActive && (
+                                                    <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-amber-500 text-black text-[11px] font-bold">
+                                                        ✓ {t('profile_page.in_use')}
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <div className="p-3">
+                                                <p className="text-white font-bold text-sm truncate">
+                                                    {displayName}
+                                                </p>
+                                                <button
+                                                    type="button"
+                                                    disabled={isActive || isBusy}
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        handleSwitchOwnedStyle(style);
+                                                    }}
+                                                    className={`mt-2 w-full py-1.5 rounded-lg text-xs font-bold transition-colors ${isActive
+                                                        ? 'bg-amber-500/20 text-amber-300 cursor-default'
+                                                        : 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                                                        }`}
+                                                >
+                                                    {isActive
+                                                        ? t('profile_page.in_use')
+                                                        : isBusy
+                                                            ? '...'
+                                                            : t('card_style_shop.use_now')}
+                                                </button>
+                                            </div>
                                         </div>
-                                        <div className="p-3">
-                                            <p className="text-white font-bold text-sm truncate">
-                                                {(i18n.language === 'zh-TW' || i18n.language === 'zh-CN') ? style.name_zh : (style.name_en || style.name_zh)}
-                                            </p>
-                                            {profile?.active_card_style === style.style_key && (
-                                                <p className="text-amber-400 text-xs">{t('profile_page.in_use')}</p>
-                                            )}
-                                        </div>
-                                    </div>
-                                ))}
+                                    );
+                                })}
                             </div>
                         ) : (
                             <div className="text-center py-12 text-gray-500">

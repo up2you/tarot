@@ -42,7 +42,9 @@ const CelticCrossLayout = lazy(() => import('./components/CelticCrossLayout'));
 const YearlyLayout = lazy(() => import('./components/YearlyLayout'));
 const UserProfilePage = lazy(() => import('./components/UserProfilePage'));
 const CardStyleShop = lazy(() => import('./components/CardStyleShop'));
+const CardStyleSelector = lazy(() => import('./components/CardStyleSelector'));
 const PricingPage = lazy(() => import('./components/PricingPage'));
+import { getLocalizedStyleName } from './services/cardStyleService';
 
 const App: React.FC = () => {
   const { t, i18n } = useTranslation();
@@ -50,7 +52,18 @@ const App: React.FC = () => {
   const { settings: animSettings } = useAnimationSettings();
   const { currentTheme } = useTheme();
   const { settings: displaySettings } = useDisplaySettings();
-  const { currentStyleId, getCardImageUrl, getBackImageUrl, styleImages, isLoading: isLoadingCardStyle } = useCardStyle();
+  const {
+    currentStyleId,
+    currentStyle,
+    allStyles,
+    ownedStyles,
+    switchStyle,
+    refreshStyles,
+    getCardImageUrl,
+    getBackImageUrl,
+    isSwitching: isSwitchingCardStyle,
+  } = useCardStyle();
+  const [showDeckSwitcher, setShowDeckSwitcher] = useState(false);
   const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
 
   // ⚡ 解讀會話持久化：頁面重載/切分頁/手機切後台後恢復（sessionStorage，標籤頁關閉即清）
@@ -188,6 +201,7 @@ const App: React.FC = () => {
   // 📱 註冊 Android 硬體返回鍵的 App 內部導航處理
   useEffect(() => {
     setBackButtonHandler(() => {
+      if (showDeckSwitcher) { setShowDeckSwitcher(false); return true; }
       if (showLanguageMenu) { setShowLanguageMenu(false); return true; }
       if (showUpgradeModal) { setShowUpgradeModal(false); return true; }
       if (showHistory) { setShowHistory(false); return true; }
@@ -203,7 +217,7 @@ const App: React.FC = () => {
       return false;
     });
     return () => setBackButtonHandler(null);
-  }, [showLanguageMenu, showUpgradeModal, showHistory, showManager, currentPage, previousPage, appState]);
+  }, [showDeckSwitcher, showLanguageMenu, showUpgradeModal, showHistory, showManager, currentPage, previousPage, appState]);
 
   // 監聽視窗大小變化
   useEffect(() => {
@@ -324,9 +338,27 @@ const App: React.FC = () => {
       else setCurrentPage('main');
     };
 
+    const handleOpenDeckSwitcher = () => {
+      setShowDeckSwitcher(true);
+    };
+
     window.addEventListener('navigate', handleNavigate as EventListener);
-    return () => window.removeEventListener('navigate', handleNavigate as EventListener);
-  }, []);
+    window.addEventListener('open-deck-switcher', handleOpenDeckSwitcher);
+
+    // 處理從綠界結帳返回 /card-styles 或 ?payment=success
+    const params = new URLSearchParams(window.location.search);
+    if (window.location.pathname === '/card-styles') {
+      setCurrentPage('cardStyles');
+    }
+    if (params.get('payment') === 'success') {
+      refreshStyles();
+    }
+
+    return () => {
+      window.removeEventListener('navigate', handleNavigate as EventListener);
+      window.removeEventListener('open-deck-switcher', handleOpenDeckSwitcher);
+    };
+  }, [refreshStyles]);
 
   // 🆕 監聽 Supabase 認證狀態變化（處理 OAuth callback）
   useEffect(() => {
@@ -549,16 +581,11 @@ const App: React.FC = () => {
     const theme = currentUser?.theme || AppTheme.BAROQUE;
 
     const updatedWithArt = await Promise.all(selected.map(async (s) => {
-      // 優先使用後台設定的牌面風格
-      const styleImage = getCardImageUrl(s.card.id);
-      if (styleImage) {
-        return { ...s, aiImage: styleImage };
-      }
-      // 否則使用主題快取或預設圖片
+      // 不把牌面風格 URL 寫死進 s.aiImage，讓渲染層即時依當前切換的牌組動態取圖
       const cached = await getCachedArt(`${theme}_${s.card.nameZh}`);
       return {
         ...s,
-        aiImage: cached || s.card.image
+        aiImage: cached || undefined
       };
     }));
 
@@ -1084,7 +1111,10 @@ const App: React.FC = () => {
         <div className="fixed -left-[9999px] top-0 z-[-1]">
           <ShareCardPreview
             ref={shareCardRef}
-            spread={spread}
+            spread={spread.map(s => ({
+              ...s,
+              aiImage: getCardImageUrl(s.card.id) || s.aiImage || s.card.image,
+            }))}
             question={question}
             interpretation={messages.find(m => m.role === 'model')?.text || ''}
           />
@@ -1095,13 +1125,36 @@ const App: React.FC = () => {
       <ThemeEffects theme={currentTheme} />
 
       {/* 漢堡設定選單 */}
-      <SettingsMenu />
+      <SettingsMenu
+        activeDeckName={getLocalizedStyleName(currentStyle, i18n.language)}
+        ownedDeckCount={ownedStyles.length}
+        onOpenDeckSwitcher={() => setShowDeckSwitcher(true)}
+      />
 
-      {/* 語言切換器 - 右上角（支援 Android/iOS 安全區邊距） */}
+      {/* 右上角工具列：快速切換牌面 + 語言切換器（支援 Android/iOS 安全區邊距） */}
       <div
-        className="fixed right-6 z-[100]"
+        className="fixed right-4 sm:right-6 z-[100] flex items-center gap-2"
         style={{ top: 'calc(1.5rem + env(safe-area-inset-top, 0px))' }}
       >
+        {currentPage === 'main' && appState !== AppState.AUTH && (
+          <button
+            type="button"
+            onClick={() => setShowDeckSwitcher(true)}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-full bg-black/65 border border-[#d4af37]/35 shadow-lg text-[#f3e5ab] text-sm hover:border-[#d4af37] hover:scale-105 active:scale-95 transition-all"
+            title={t('settings.switch_deck', { defaultValue: '切換塔羅牌面' })}
+            aria-label={t('settings.switch_deck', { defaultValue: '切換塔羅牌面' })}
+          >
+            <span>🎴</span>
+            <span className="hidden sm:inline max-w-[110px] truncate text-xs font-cinzel tracking-wider">
+              {getLocalizedStyleName(currentStyle, i18n.language)}
+            </span>
+            {ownedStyles.length > 1 && (
+              <span className="px-1.5 py-0.2 rounded-full bg-[#d4af37]/25 text-[#f3e5ab] text-[10px] font-bold">
+                {ownedStyles.length}
+              </span>
+            )}
+          </button>
+        )}
         <div className="relative">
           <button
             onClick={() => setShowLanguageMenu(!showLanguageMenu)}
@@ -1168,7 +1221,31 @@ const App: React.FC = () => {
 
       {currentPage === 'cardStyles' && (
         <CardStyleShop
+          onStyleChange={(styleKey) => {
+            switchStyle(styleKey);
+          }}
+          onRequireLogin={() => {
+            setCurrentPage('main');
+            setAppState(AppState.AUTH);
+          }}
           onClose={() => setCurrentPage(previousPage)}
+        />
+      )}
+
+      {/* 🎴 全域「我的牌組快速切換器」 */}
+      {showDeckSwitcher && (
+        <CardStyleSelector
+          currentStyle={currentStyleId}
+          ownedStyles={ownedStyles}
+          totalShopCount={allStyles.length}
+          isSwitching={isSwitchingCardStyle}
+          onSelect={(styleKey) => switchStyle(styleKey)}
+          onOpenShop={() => {
+            setShowDeckSwitcher(false);
+            setPreviousPage('main');
+            setCurrentPage('cardStyles');
+          }}
+          onClose={() => setShowDeckSwitcher(false)}
         />
       )}
 
@@ -1194,6 +1271,7 @@ const App: React.FC = () => {
           </header>
           <DailyCard
             cardBack={getBackImageUrl() || cardBackImage}
+            getCardImageUrl={getCardImageUrl}
             onStartReading={() => setShowDailyFirst(false)}
           />
         </div>
@@ -1445,7 +1523,7 @@ const App: React.FC = () => {
                   }}
                 >
                   <img
-                    src={cardBackImage}
+                    src={getBackImageUrl() || cardBackImage}
                     alt={t('main.card_back_alt')}
                     className="w-full h-full object-cover rounded-xl border-2 border-[#d4af37]/40"
                     style={{ filter: 'drop-shadow(0 0 10px rgba(212, 175, 55, 0.3))' }}
@@ -1480,6 +1558,7 @@ const App: React.FC = () => {
             <MobileCardViewer
               spread={spread.map(s => ({
                 ...s,
+                aiImage: getCardImageUrl(s.card.id) || s.aiImage,
                 position: t(`spreads:positions.${s.positionId}`, s.position),
                 card: {
                   ...s.card,
@@ -1499,6 +1578,7 @@ const App: React.FC = () => {
               <CelticCrossLayout
                 spread={spread.map(s => ({
                   ...s,
+                  aiImage: getCardImageUrl(s.card.id) || s.aiImage,
                   position: t(`spreads:positions.${s.positionId}`, s.position),
                   card: {
                     ...s.card,
@@ -1516,6 +1596,7 @@ const App: React.FC = () => {
               <YearlyLayout
                 spread={spread.map(s => ({
                   ...s,
+                  aiImage: getCardImageUrl(s.card.id) || s.aiImage,
                   position: t(`spreads:positions.${s.positionId}`, s.position),
                   card: {
                     ...s.card,

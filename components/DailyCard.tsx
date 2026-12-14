@@ -11,8 +11,10 @@ import { useThemedSounds } from './SoundManager';
 import { hapticFeedback } from '../services/mobileService';
 
 interface DailyCardProps {
-  /** 自訂牌背（依後台風格） */
+  /** 自訂牌背（依當前牌面風格） */
   cardBack?: string;
+  /** 自訂牌面（依當前牌面風格取得該牌圖片） */
+  getCardImageUrl?: (cardIndex: number) => string | null;
   /** 點擊「開始占卜」 */
   onStartReading: () => void;
   /** 點擊「看完整解讀」 */
@@ -21,6 +23,7 @@ interface DailyCardProps {
 
 const DailyCard: React.FC<DailyCardProps> = ({
   cardBack,
+  getCardImageUrl,
   onStartReading,
   onViewReading,
 }) => {
@@ -133,7 +136,7 @@ const DailyCard: React.FC<DailyCardProps> = ({
           {/* 牌面 */}
           <div className="card-face card-front-side">
             <img
-              src={revealedCard.image}
+              src={getCardImageUrl?.(revealedCard.id) || revealedCard.image}
               alt={revealedCard.nameZh}
               className="w-full h-full object-cover"
               draggable={false}

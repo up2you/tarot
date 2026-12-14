@@ -12,7 +12,17 @@ import { isAdminEmail } from '../services/settingsService';
 import { isNativePlatform } from '../services/mobileService';
 import { SUPPORTED_LANGUAGES } from '../hooks/i18n';
 
-const SettingsMenu: React.FC = () => {
+interface SettingsMenuProps {
+    activeDeckName?: string;
+    ownedDeckCount?: number;
+    onOpenDeckSwitcher?: () => void;
+}
+
+const SettingsMenu: React.FC<SettingsMenuProps> = ({
+    activeDeckName,
+    ownedDeckCount,
+    onOpenDeckSwitcher,
+}) => {
   const { t, i18n } = useTranslation();
     const { currentTheme, setTheme, themes } = useTheme();
     const [isOpen, setIsOpen] = useState(false);
@@ -128,6 +138,30 @@ const SettingsMenu: React.FC = () => {
                                     <span className="text-xl">👤</span>
                                     <span className="text-sm text-[#d4af37]">{t('settings.profile')}</span>
                                 </a>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setIsOpen(false);
+                                        if (onOpenDeckSwitcher) {
+                                            onOpenDeckSwitcher();
+                                        } else {
+                                            window.dispatchEvent(new CustomEvent('open-deck-switcher'));
+                                        }
+                                    }}
+                                    className="w-full p-2.5 rounded-xl text-left transition-all flex items-center justify-between gap-2 hover:bg-white/5"
+                                >
+                                    <span className="flex items-center gap-3 min-w-0">
+                                        <span className="text-xl">✨</span>
+                                        <span className="text-sm text-[#d4af37] truncate">
+                                            {t('settings.switch_deck', { defaultValue: (i18n.language === 'zh-TW' || i18n.language === 'zh-CN') ? '切換塔羅牌面' : 'Switch Tarot Deck' })}
+                                        </span>
+                                    </span>
+                                    {activeDeckName && (
+                                        <span className="shrink-0 max-w-[92px] truncate px-2 py-0.5 rounded-full bg-[#d4af37]/15 border border-[#d4af37]/30 text-[10px] text-[#f3e5ab]">
+                                            {activeDeckName}{ownedDeckCount && ownedDeckCount > 1 ? ` (${ownedDeckCount})` : ''}
+                                        </span>
+                                    )}
+                                </button>
                                 <a
                                     href="/card-styles"
                                     onClick={(e) => {

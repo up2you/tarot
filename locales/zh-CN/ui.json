@@ -159,7 +159,8 @@
     "admin": "后台管理",
     "logout": "登出",
     "login_register": "登录 / 注册",
-    "language": "语言"
+    "language": "语言",
+    "switch_deck": "切换塔罗牌面"
   },
   "history": {
     "title": "占卜历史",
@@ -301,7 +302,14 @@
     "already_owned": "您已拥有此风格",
     "style_switched": "风格已切换",
     "footer_note1": "🎨 所有风格一次购买，永久拥有",
-    "footer_note2": "即使订阅中断，重新订阅后仍可使用已购买的风格"
+    "footer_note2": "即使订阅中断，重新订阅后仍可使用已购买的风格",
+    "my_decks": "我的牌组",
+    "switched_to": "已切换至「{{name}}」牌组",
+    "quick_switcher_title": "切换我的塔罗牌组",
+    "quick_switcher_subtitle": "已拥有 {{count}} 款牌组 · 点击即可即时套用至所有牌面与牌背",
+    "more_decks_in_shop": "✨ 商店内还有 {{count}} 款精选花样牌面等待收藏",
+    "explore_shop_hint": "✨ 一次购买永久收藏，随时自由切换使用",
+    "visit_shop": "前往牌面商店"
   },
   "spread_selector": {
     "today_question": "今日想问什么？",

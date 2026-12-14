@@ -159,7 +159,8 @@
     "admin": "管理パネル",
     "logout": "ログアウト",
     "login_register": "ログイン / 登録",
-    "language": "言語"
+    "language": "言語",
+    "switch_deck": "タロットデッキ切替"
   },
   "history": {
     "title": "占い履歴",
@@ -301,7 +302,14 @@
     "already_owned": "すでにこのスタイルを所有しています",
     "style_switched": "スタイルを切り替えました",
     "footer_note1": "🎨 すべてのスタイルは一度の購入で永久所有",
-    "footer_note2": "サブスクリプションが中断しても、購入済みスタイルは保持されます"
+    "footer_note2": "サブスクリプションが中断しても、購入済みスタイルは保持されます",
+    "my_decks": "マイデッキ",
+    "switched_to": "「{{name}}」デッキに切り替えました",
+    "quick_switcher_title": "タロットデッキを切り替え",
+    "quick_switcher_subtitle": "{{count}} 種類のデッキを所有 · タップですぐに適用",
+    "more_decks_in_shop": "✨ ショップにはさらに {{count}} 種類の限定デッキがあります",
+    "explore_shop_hint": "✨ 一度購入すれば永久所有、いつでも自由に切替可能",
+    "visit_shop": "デッキショップへ"
   },
   "spread_selector": {
     "today_question": "今日は何を知りたいですか？",
