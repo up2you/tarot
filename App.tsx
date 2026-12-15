@@ -4,6 +4,7 @@ import { AppState, CardReading, ChatMessage, User, AppTheme } from './types';
 import { MAJOR_ARCANA, SPREADS, CARD_BACK_IMAGE } from './constants';
 import TarotCard from './components/TarotCard';
 import AuthPage from './components/AuthPage';
+import { supabase } from './services/supabaseClient';
 import { getSupabaseUser, getSupabaseUserProfile, onSupabaseAuthStateChange, supabaseSignOut } from './services/supabaseAuthService';
 import { getSettings, isAdminEmail } from './services/settingsService';
 import { getActiveAnnouncements, Announcement } from './services/announcementService';
@@ -67,10 +68,19 @@ const App: React.FC = () => {
   const [showDeckSwitcher, setShowDeckSwitcher] = useState(false);
   const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
 
-  // ⚡ 解讀會話持久化：頁面重載/切分頁/手機切後台後恢復（sessionStorage，標籤頁關閉即清）
+  // ⚡ 解讀會話持久化：頁面重載/切分頁/手機切後台後恢復（僅在確認有登入或訪客身分時才允許恢復）
   const SESSION_KEY = 'aetheris_reading_session_v1';
   const loadSession = useCallback((): Record<string, unknown> | null => {
     try {
+      const hasAuthOrGuest = Boolean(
+        sessionStorage.getItem('ethereal_user') ||
+        localStorage.getItem('supabase.auth.token') ||
+        localStorage.getItem('aetheris_guest') === 'true'
+      );
+      if (!hasAuthOrGuest) {
+        sessionStorage.removeItem(SESSION_KEY);
+        return null;
+      }
       const raw = sessionStorage.getItem(SESSION_KEY);
       if (!raw) return null;
       return JSON.parse(raw);
@@ -127,6 +137,7 @@ const App: React.FC = () => {
   const hasConsumedQuotaRef = useRef(false); // 防止重複扣除額度
   const skipTypewriterRef = useRef(false); // 使用者點擊「跳過」時中斷打字機效果
   const shuffleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null); // 洗牌動畫計時器（供跳過使用）
+  const isLoggingOutRef = useRef(false); // 登出中旗標：阻止 beforeunload / pagehide 回寫舊會話
 
   const { playSound } = useThemedSounds(currentTheme);
   const chatEndRef = useRef<HTMLDivElement>(null);
@@ -229,8 +240,12 @@ const App: React.FC = () => {
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  // ⚡ 解讀會話自動保存（任何關鍵狀態變化即寫入 sessionStorage）
+  // ⚡ 解讀會話自動保存（任何關鍵狀態變化即寫入 sessionStorage；未登入或登出中嚴禁寫入）
   useEffect(() => {
+    if (isLoggingOutRef.current || !currentUser || appState === AppState.AUTH) {
+      sessionStorage.removeItem(SESSION_KEY);
+      return;
+    }
     // 僅在「有實際會話內容」時保存（避免登出/初始空狀態覆蓋）
     const hasSession = messages.length > 0 || spread.length > 0;
     if (!hasSession) {
@@ -252,11 +267,12 @@ const App: React.FC = () => {
     } catch (e) {
       console.warn('[Session] 保存解讀會話失敗:', e);
     }
-  }, [appState, question, spread, isFlipped, messages, selectedSpreadId, followUpCount, SESSION_KEY]);
+  }, [currentUser, appState, question, spread, isFlipped, messages, selectedSpreadId, followUpCount, SESSION_KEY]);
 
-  // ⚡ 頁面離開前最後一次保存（切分頁/關閉前）
+  // ⚡ 頁面離開前最後一次保存（切分頁/關閉前；未登入或登出中嚴禁回寫！）
   useEffect(() => {
     const saveNow = () => {
+      if (isLoggingOutRef.current || !currentUser || appState === AppState.AUTH) return;
       const hasSession = messages.length > 0 || spread.length > 0;
       if (!hasSession) return;
       try {
@@ -285,7 +301,7 @@ const App: React.FC = () => {
       document.removeEventListener('visibilitychange', saveNow);
     };
     // 依賴：每次 state 更新都重新註冊以取得最新閉包
-  }, [appState, question, spread, isFlipped, messages, selectedSpreadId, followUpCount]);
+  }, [currentUser, appState, question, spread, isFlipped, messages, selectedSpreadId, followUpCount]);
 
   // ⚡ 恢復：若從 sessionStorage 恢復了解讀，重建 aiChat（讓追問可繼續）
   useEffect(() => {
@@ -330,12 +346,18 @@ const App: React.FC = () => {
       else if (page === 'pricing') setCurrentPage('pricing');
       else if (page === 'library') setCurrentPage('library');
       else if (page === 'auth') {
-        // 導航到登入頁面
+        // 導航到登入頁面並清除未登入會話
         setCurrentPage('main');
         setAppState(AppState.AUTH);
         setCurrentUser(null);
+        setSpread([]);
+        setMessages([]);
+        setIsFlipped([]);
+        setQuestion('');
+        setAiChat(null);
         sessionStorage.removeItem('ethereal_user');
         sessionStorage.removeItem(SESSION_KEY);
+        localStorage.removeItem('aetheris_guest');
       }
       else setCurrentPage('main');
     };
@@ -362,28 +384,88 @@ const App: React.FC = () => {
     };
   }, [refreshStyles]);
 
-  // 🆕 監聽 Supabase 認證狀態變化（處理 OAuth callback）
+  // 🆕 監聽 Supabase 認證狀態變化與登出事件（確保登出後立即封鎖占卜並回到登入頁）
   useEffect(() => {
-    // 檢查 sessionStorage 中的已保存用戶
-    const savedUser = sessionStorage.getItem('ethereal_user');
-    if (savedUser) {
-      const user = JSON.parse(savedUser);
-      setCurrentUser(user);
-      setAppState(AppState.WELCOME);
-      syncLocalAssets(user);
-    }
+    const resetToLoggedOut = () => {
+      if (shuffleTimerRef.current) {
+        clearTimeout(shuffleTimerRef.current);
+        shuffleTimerRef.current = null;
+      }
+      setCurrentUser(null);
+      setCurrentPage('main');
+      setShowDeckSwitcher(false);
+      setShowHistory(false);
+      setShowManager(false);
+      setShowUpgradeModal(false);
+      setSpread([]);
+      setIsFlipped([]);
+      setMessages([]);
+      setQuestion('');
+      setAiChat(null);
+      setAppState(AppState.AUTH);
+      try {
+        sessionStorage.removeItem('ethereal_user');
+        sessionStorage.removeItem(SESSION_KEY);
+        localStorage.removeItem('aetheris_guest');
+      } catch { /* ignore */ }
+    };
+
+    const handleGlobalLogout = () => {
+      isLoggingOutRef.current = true;
+      logoutIAP();
+      resetToLoggedOut();
+    };
+    window.addEventListener('aetheris-logout', handleGlobalLogout);
+
+    // 啟動時真實核對 Supabase session（不盲信 sessionStorage 殘留資料）
+    const verifyInitialAuth = async () => {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session?.user) {
+        isLoggingOutRef.current = false;
+        const savedUser = sessionStorage.getItem('ethereal_user');
+        if (savedUser) {
+          try {
+            const user = JSON.parse(savedUser);
+            setCurrentUser(user);
+            setAppState((prev) => (prev === AppState.AUTH ? AppState.WELCOME : prev));
+            syncLocalAssets(user);
+          } catch { /* ignore */ }
+        }
+        return;
+      }
+
+      // 無 Supabase session：僅允許使用者主動點選過的訪客模式，否則一律強制回到登入頁
+      const isExplicitGuest = localStorage.getItem('aetheris_guest') === 'true';
+      if (isExplicitGuest) {
+        const savedUser = sessionStorage.getItem('ethereal_user');
+        if (savedUser) {
+          try {
+            const guest = JSON.parse(savedUser);
+            if (guest?.provider === 'local') {
+              setCurrentUser(guest);
+              setAppState((prev) => (prev === AppState.AUTH ? AppState.WELCOME : prev));
+              syncLocalAssets(guest);
+              return;
+            }
+          } catch { /* ignore */ }
+        }
+      }
+
+      resetToLoggedOut();
+    };
+    verifyInitialAuth();
 
     // 設置 Supabase 認證狀態監聽器
     const { data: { subscription } } = onSupabaseAuthStateChange(async (authUser) => {
       if (authUser) {
+        isLoggingOutRef.current = false;
         // 用戶已登入（包括 OAuth callback 返回）
         const profile = await getSupabaseUserProfile(authUser.id);
 
         // 🚫 帳號停權檢查：後台停用的帳號立刻強制登出並提示
         if (profile && profile.is_active === false) {
           await supabaseSignOut();
-          setCurrentUser(null);
-          setAppState(AppState.AUTH);
+          resetToLoggedOut();
           toast.error('此帳號已被停用，如有疑問請聯繫客服 support@majorarcana.app');
           return;
         }
@@ -401,18 +483,24 @@ const App: React.FC = () => {
           spending: 0,
         };
 
+        localStorage.removeItem('aetheris_guest');
         setCurrentUser(appUser);
         sessionStorage.setItem('ethereal_user', JSON.stringify(appUser));
-        setAppState(AppState.WELCOME);
+        setAppState((prev) => (prev === AppState.AUTH ? AppState.WELCOME : prev));
         syncLocalAssets(appUser);
         initIAP(authUser.id);
       } else {
         logoutIAP();
+        // 若非明確訪客模式，一旦 Supabase 登出／session 失效即刻鎖定並導回登入頁
+        if (localStorage.getItem('aetheris_guest') !== 'true') {
+          resetToLoggedOut();
+        }
       }
     });
 
     // 清理訂閱
     return () => {
+      window.removeEventListener('aetheris-logout', handleGlobalLogout);
       subscription?.unsubscribe();
     };
   }, [syncLocalAssets]);
@@ -433,6 +521,7 @@ const App: React.FC = () => {
 
   // 🆕 訪客模式：跳過登入直接體驗（本地會話，不寫入 Supabase）
   const handleGuestMode = () => {
+    isLoggingOutRef.current = false;
     playSound('draw');
     const guestUser: User = {
       username: 'guest',
@@ -455,6 +544,8 @@ const App: React.FC = () => {
 
   // 🆕 Supabase 認證成功處理
   const handleSupabaseAuthSuccess = async () => {
+    isLoggingOutRef.current = false;
+    localStorage.removeItem('aetheris_guest');
     playSound('draw');
 
     try {
@@ -530,6 +621,13 @@ const App: React.FC = () => {
   };
 
   const handleStartShuffle = async () => {
+    // 🔒 權限防護：未登入且非訪客不得啟動占卜
+    if (!currentUser) {
+      setCurrentPage('main');
+      setAppState(AppState.AUTH);
+      return;
+    }
+
     // 獲取選擇的牌陣定義
     const spreadDef = Object.values(SPREADS).find(s => s.id === selectedSpreadId);
 
@@ -807,7 +905,7 @@ const App: React.FC = () => {
     playSound('draw');
     // 清除解讀會話（結束占卜後不保留）
     sessionStorage.removeItem(SESSION_KEY);
-    setAppState(AppState.WELCOME);
+    setAppState(currentUser ? AppState.WELCOME : AppState.AUTH);
     setShowDailyFirst(true); // 回到冥想式每日卡首屏
     setQuestion('');
     setSpread([]);
@@ -1126,19 +1224,22 @@ const App: React.FC = () => {
       {/* 背景特效 */}
       <ThemeEffects theme={currentTheme} />
 
-      {/* 漢堡設定選單 */}
-      <SettingsMenu
-        activeDeckName={getLocalizedStyleName(currentStyle, i18n.language)}
-        ownedDeckCount={ownedStyles.length}
-        onOpenDeckSwitcher={() => setShowDeckSwitcher(true)}
-      />
+      {/* 漢堡設定選單（登入頁隱藏，避免未登入繞過） */}
+      {!(currentPage === 'main' && (!currentUser || appState === AppState.AUTH)) && (
+        <SettingsMenu
+          activeDeckName={getLocalizedStyleName(currentStyle, i18n.language)}
+          ownedDeckCount={ownedStyles.length}
+          onOpenDeckSwitcher={() => setShowDeckSwitcher(true)}
+        />
+      )}
 
-      {/* 右上角工具列：快速切換牌面 + 語言切換器（支援 Android/iOS 安全區邊距） */}
+      {/* 右上角工具列：快速切換牌面 + 語言切換器（登入頁有專屬語言切換，此處自動隱藏） */}
+      {!(currentPage === 'main' && (!currentUser || appState === AppState.AUTH)) && (
       <div
         className="fixed right-4 sm:right-6 z-[100] flex items-center gap-2"
         style={{ top: 'calc(1.5rem + env(safe-area-inset-top, 0px))' }}
       >
-        {currentPage === 'main' && appState !== AppState.AUTH && (
+        {currentPage === 'main' && currentUser && appState !== AppState.AUTH && (
           <button
             type="button"
             onClick={() => setShowDeckSwitcher(true)}
@@ -1188,6 +1289,7 @@ const App: React.FC = () => {
           )}
         </div>
       </div>
+      )}
 
       {/* 🆕 升級 VIP 彈窗 */}
       {showUpgradeModal && (
@@ -1262,7 +1364,11 @@ const App: React.FC = () => {
           onClose={() => setCurrentPage(previousPage)}
           onStartReading={() => {
             setCurrentPage('main');
-            setShowDailyFirst(false);
+            if (!currentUser) {
+              setAppState(AppState.AUTH);
+            } else {
+              setShowDailyFirst(false);
+            }
           }}
           getCardImageUrl={getCardImageUrl}
           getLocalizedCardName={(cardId, fallback) => String(t(`cards:cards.${cardId}.name`, { defaultValue: fallback }))}
@@ -1271,11 +1377,11 @@ const App: React.FC = () => {
       )}
       </Suspense>
 
-      {currentPage === 'main' && appState === AppState.AUTH && (
+      {currentPage === 'main' && (!currentUser || appState === AppState.AUTH) && (
         <AuthPage onAuthSuccess={handleSupabaseAuthSuccess} onGuestMode={handleGuestMode} />
       )}
 
-      {currentPage === 'main' && appState === AppState.WELCOME && showDailyFirst && (
+      {currentPage === 'main' && currentUser && appState === AppState.WELCOME && showDailyFirst && (
         /* 🎯 冥想式首屏：每日卡入口（設計藍圖核心改造） */
         <div className="w-full mt-10 md:mt-16 animate-fade-up">
           <header className="mb-8 md:mb-12 text-center">
@@ -1292,7 +1398,7 @@ const App: React.FC = () => {
         </div>
       )}
 
-      {currentPage === 'main' && appState === AppState.WELCOME && !showDailyFirst && (
+      {currentPage === 'main' && currentUser && appState === AppState.WELCOME && !showDailyFirst && (
         <div className="max-w-4xl w-full mt-6 md:mt-20 animate-fade-up">
           <header className="mb-8 md:mb-20 text-center animate-float">
             <h1 className="text-5xl md:text-8xl font-cinzel font-black tracking-tighter gold-text-shimmer mb-2">AETHERIS</h1>
@@ -1515,7 +1621,7 @@ const App: React.FC = () => {
         </Suspense>
       )}
 
-      {currentPage === 'main' && appState === AppState.SHUFFLING && (
+      {currentPage === 'main' && currentUser && appState === AppState.SHUFFLING && (
         <div className="py-32 flex flex-col items-center gap-8">
           {animSettings.shuffleStyle === 'ritual' ? (
             /* 🎬 儀式三幕洗牌：聚合 → 洗切 → 收束 */
@@ -1565,7 +1671,7 @@ const App: React.FC = () => {
         </div>
       )}
 
-      {currentPage === 'main' && (appState === AppState.SPREADING || appState === AppState.INTERACTIVE) && (
+      {currentPage === 'main' && currentUser && (appState === AppState.SPREADING || appState === AppState.INTERACTIVE) && (
         <div className="w-full max-w-7xl flex flex-col items-center gap-4">
 
           {/* 手機非 Grid 模式：使用 MobileCardViewer */}

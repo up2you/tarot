@@ -73,13 +73,11 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({
         return () => subscription.unsubscribe();
     }, []);
 
-    // 處理登出（清除所有本地會話快取後再重新載入）
+    // 處理登出（先觸發全域登出阻斷會話回寫，清除所有本地快取後回到首頁登入畫面）
     const handleLogout = async () => {
+        setIsOpen(false);
         await supabaseSignOut();
-        sessionStorage.removeItem('ethereal_user');
-        sessionStorage.removeItem('aetheris_reading_session_v1');
-        localStorage.removeItem('aetheris_guest');
-        window.location.reload();
+        window.location.replace('/');
     };
 
 

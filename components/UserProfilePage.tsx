@@ -127,10 +127,7 @@ const UserProfilePage: React.FC<UserProfilePageProps> = ({ onClose, onNavigate }
 
     const handleLogout = async () => {
         await supabaseSignOut();
-        sessionStorage.removeItem('ethereal_user');
-        sessionStorage.removeItem('aetheris_reading_session_v1');
-        localStorage.removeItem('aetheris_guest');
-        window.location.reload();
+        window.location.replace('/');
     };
 
     const handleDeleteAccount = async () => {
@@ -149,10 +146,7 @@ const UserProfilePage: React.FC<UserProfilePageProps> = ({ onClose, onNavigate }
                 return;
             }
             await supabaseSignOut();
-            sessionStorage.removeItem('ethereal_user');
-            sessionStorage.removeItem('aetheris_reading_session_v1');
-            localStorage.removeItem('aetheris_guest');
-            window.location.reload();
+            window.location.replace('/');
         } catch (err) {
             console.error('[UserProfilePage] deleteAccount exception:', err);
             setDeleteFeedback('系統錯誤，請稍後再試或聯繫 support@majorarcana.app');

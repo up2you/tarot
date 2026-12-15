@@ -264,29 +264,46 @@ export const supabaseSignInWithMagicLink = async (email: string): Promise<AuthRe
 // ============================================
 
 /**
- * 登出
+ * 登出（先通知前端停止 beforeunload 快照回寫，再徹底清除 Supabase 與所有本地會話）
  */
 export const supabaseSignOut = async (): Promise<AuthResult> => {
+    // 1. 先通知 App 進入登出狀態，阻斷 beforeunload / pagehide 把舊解讀寫回 sessionStorage
+    try {
+        if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('aetheris-logout'));
+        }
+    } catch {
+        // ignore
+    }
+
+    let signOutError: unknown = null;
     try {
         const { error } = await supabase.auth.signOut();
-
-        // 無論遠端結果如何，都清除本地會話快取，避免重載後自動回填舊帳號
-        try {
-            sessionStorage.removeItem('ethereal_user');
-            sessionStorage.removeItem('aetheris_reading_session_v1');
-            localStorage.removeItem('aetheris_guest');
-        } catch {
-            // ignore storage errors
-        }
-
         if (error) {
-            return { success: false, message: '登出失敗' };
+            signOutError = error;
+            // 若遠端登出因網路或 token 過期失敗，強制執行本地登出
+            await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
         }
-
-        return { success: true, message: '已登出' };
     } catch (err) {
-        return { success: false, message: '系統錯誤' };
+        signOutError = err;
+        await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
     }
+
+    // 2. 無論遠端結果如何，一律徹底清除所有本地登入與會話快取
+    try {
+        sessionStorage.removeItem('ethereal_user');
+        sessionStorage.removeItem('aetheris_reading_session_v1');
+        localStorage.removeItem('aetheris_guest');
+        localStorage.removeItem('supabase.auth.token');
+        localStorage.removeItem('aetheris_active_card_style');
+    } catch {
+        // ignore storage errors
+    }
+
+    if (signOutError) {
+        return { success: true, message: '已於本機強制登出' };
+    }
+    return { success: true, message: '已登出' };
 };
 
 // ============================================
