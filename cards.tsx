@@ -28,14 +28,13 @@ const parseInitialCardId = (): number | null => {
 
 const CardLibraryStandalonePage: React.FC = () => {
   const initialCardId = parseInitialCardId();
-  const browserLang = (navigator.language || '').toLowerCase();
-  const defaultLang: 'zh' | 'en' = browserLang.startsWith('zh') || !browserLang ? 'zh' : 'en';
+  const browserLang = navigator.language || 'zh-TW';
 
   return (
     <div className="min-h-screen bg-[#060509] text-[#ddd]">
       <TarotLibrary
         initialCardId={initialCardId}
-        language={defaultLang}
+        language={browserLang}
         showLangToggle
       />
       <footer className="py-8 text-center border-t border-[#d4af37]/10 bg-[#060509]">

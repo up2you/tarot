@@ -1265,8 +1265,8 @@ const App: React.FC = () => {
             setShowDailyFirst(false);
           }}
           getCardImageUrl={getCardImageUrl}
-          getLocalizedCardName={(cardId, fallback) => t(`cards:cards.${cardId}.name`, fallback)}
-          language={i18n.language === 'zh-TW' || i18n.language === 'zh-CN' ? 'zh' : 'en'}
+          getLocalizedCardName={(cardId, fallback) => String(t(`cards:cards.${cardId}.name`, { defaultValue: fallback }))}
+          language={i18n.language}
         />
       )}
       </Suspense>
