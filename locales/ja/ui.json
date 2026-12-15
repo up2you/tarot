@@ -187,17 +187,17 @@
     "journey_hint": "あなたの占いの旅"
   },
   "upgrade": {
-    "title": "神託回数が尽きました",
-    "desc": "今月の無料占い回数をすべて使いました",
-    "vip_hint": "VIPにアップグレードすると無制限の占いが可能",
-    "benefits_title": "👑 VIP限定特典",
+    "title": "AI 深層リーディング＆上級スプレッド解放",
+    "desc": "AI クレジットまたは VIP メンバーにアップグレードすると、パーソナル AI 深層鑑定とケルト十字・年間運勢スプレッドをご利用いただけます。",
+    "vip_hint": "クレジット購入または VIP プランを選択できます",
+    "benefits_title": "👑 プレミアム特典",
     "benefit_1": "AI パーソナル深層リーディングを満喫",
-    "benefit_2": "ケルト十字・年間運勢など全スプレッド解放",
+    "benefit_2": "全 13 スプレッド解放（ケルト十字・年間運勢を含む）",
     "benefit_3": "集中できる純粋なタロット儀式体験",
-    "benefit_4": "星空・バロック・サイバーパンク全テーマ対応",
-    "upgrade_now": "今すぐVIPにアップグレード",
+    "benefit_4": "有効期限なしの都度クレジット、または VIP で毎日利用",
+    "upgrade_now": "プラン・クレジットを見る",
     "later": "後で",
-    "monthly_reset": "無料枠は毎月リセット · 残り{{count}}回"
+    "monthly_reset": "無料会員でも日常の 11 スプレッド神託鑑定はいつでも無料 · クレジット無期限"
   },
   "pricing": {
     "title": "🔮 完全なタロット体験を解放",
@@ -228,15 +228,18 @@
       "credits_20": "20回 AI解読クレジット",
       "monthly": "月額 VIP メンバー",
       "yearly": "年額 VIP メンバー",
-      "lifetime": "終身 VIP メンバー"
+      "lifetime": "終身 VIP コレクター版"
     },
     "status": {
       "lifetime": "終身 VIP メンバー",
       "yearly": "年額 VIP (有効期限: {{expires}})",
       "monthly": "月額 VIP (有効期限: {{expires}})",
       "credits": "クレジットメンバー (残高: {{credits}} pt)",
-      "free": "無料メンバー (残り {{remaining}} 回)"
+      "free": "無料メンバー（神託データベースモード）"
     },
+    "save_percent": "{{percent}}% OFF",
+    "avg_per_month_usd": "月平均 US$ {{price}}",
+    "fair_use_note": "⚖️ フェアユースポリシー：品質と安定性維持のため、VIP プランの AI 深層鑑定は 1 日最大 30 回までとなります。クレジットに有効期限はありません。カードスタイルショップのデッキは別途購入アイテムです。",
     "feature_no_expiry": "有効期限なし・月額契約不要",
     "feature_vip_experience": "集中できる純粋なタロット儀式体験",
     "buy_lifetime": "買い切りで永久解放"

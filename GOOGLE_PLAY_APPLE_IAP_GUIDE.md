@@ -8,15 +8,15 @@
 
 請在兩個商店後台建立 **完全一致** 的 Product ID（建議歐美基準美金定價如下，商店會自動換算 170+ 國幣別與代繳稅金）：
 
-| 站內方案 | 商店商品 ID（Product ID） | 商品類型 | 建議美金定價 |
-|---|---|---|---|
-| VIP 月費 | `aetheris_vip_monthly` | 自動續訂訂閱（1 個月） | US$ 4.99 / 月 |
-| VIP 年費 | `aetheris_vip_yearly` | 自動續訂訂閱（1 年） | US$ 39.99 / 年 |
-| 終身 VIP | `aetheris_vip_lifetime` | 一次性非消耗型（Non-Consumable） | US$ 79.99 |
-| 5 次占卜點數 | `aetheris_credits_5` | 消耗型（Consumable） | US$ 2.99 |
-| 10 次占卜點數 | `aetheris_credits_10` | 消耗型（Consumable） | US$ 4.99 |
-| 20 次占卜點數 | `aetheris_credits_20` | 消耗型（Consumable） | US$ 8.99 |
-| 付費牌面風格 | `aetheris_style_<style_key>` | 一次性非消耗型（Non-Consumable） | US$ 2.99 ~ 4.99 |
+| 站內方案 | 商店商品 ID（Product ID） | 商品類型 | 建議台幣定價（綠界） | 建議美金定價（雙商店） |
+|---|---|---|---|---|
+| 5 次 AI 解讀點數（破冰輕量包） | `aetheris_credits_5` | 消耗型（Consumable） | NT$ 79 | US$ 2.99 |
+| VIP 月費（標準訂閱） | `aetheris_vip_monthly` | 自動續訂訂閱（1 個月） | NT$ 199 / 月 | US$ 6.99 / 月 |
+| VIP 年費（🌟 主打最受歡迎・省 50%） | `aetheris_vip_yearly` | 自動續訂訂閱（1 年） | NT$ 1,190 / 年 | US$ 39.99 / 年 |
+| 終身 VIP 典藏版（一次買斷） | `aetheris_vip_lifetime` | 一次性非消耗型（Non-Consumable） | NT$ 2,990 | US$ 89.99 |
+| 付費牌面風格（獨立收藏品項） | `aetheris_style_<style_key>` | 一次性非消耗型（Non-Consumable） | NT$ 60 ~ 190 | US$ 2.99 ~ 5.99 |
+
+> 註：舊版 `aetheris_credits_10` 與 `aetheris_credits_20` 已於資料庫下架（避免與月費價格倒掛），無須在商店後台新建。
 
 > 💡 **省 15% 抽成必做**：上架後立即申請 [Google Play 15% 服務費計畫](https://support.google.com/googleplay/android-developer/answer/10632485) 與 [App Store Small Business Program](https://developer.apple.com/app-store/small-business-program/)（年營收 100 萬美元以下抽成皆從 30% 降至 15%）。
 
@@ -59,10 +59,9 @@ npm run cap:build:ios
 
 ## 四、Supabase 資料庫一次性升級
 
-至 **Supabase Dashboard → SQL Editor** 執行專案根目錄的 [supabase_admin_p0_upgrade.sql](file:///home/angoo/taro/supabase_admin_p0_upgrade.sql) 即可同時啟用：
-- `payment_records` 多幣別欄位（`currency`、`amount_usd`、`store_product_id`、`store_environment`）
-- 退款追蹤欄位與 5 個受 `is_admin_user()` 保護的後台原子操作 RPC
-- `admin_audit_logs` 管理員與商店退款稽核日誌表
+至 **Supabase Dashboard → SQL Editor** 依序執行專案根目錄的：
+1. [supabase_admin_p0_upgrade.sql](file:///home/angoo/taro/supabase_admin_p0_upgrade.sql)：啟用多幣別 `payment_records`、退款追蹤欄位、管理員 RPC 與 `admin_audit_logs`。
+2. [supabase_pricing_v2_upgrade.sql](file:///home/angoo/taro/supabase_pricing_v2_upgrade.sql)：套用新版 4 階梯定價矩陣（下架倒掛點數包，僅保留年費唯一主打）並建立原子扣點 `use_credits` RPC。
 
 ---
 

@@ -53,11 +53,17 @@ export const getStyleStoreProductId = (styleKey: string): string =>
 /** 歐美市場建議美金參考定價（供尚未載入商店實價或非中文網頁預覽顯示） */
 export const SUGGESTED_USD_PRICES: Record<string, number> = {
   credits_5: 2.99,
-  credits_10: 4.99,
-  credits_20: 8.99,
-  monthly: 4.99,
+  monthly: 6.99,
   yearly: 39.99,
-  lifetime: 79.99,
+  lifetime: 89.99,
+  // 已下架歷史方案保留相容鍵值
+  credits_10: 5.99,
+  credits_20: 10.99,
+};
+
+/** 歐美市場建議美金原價（僅供非中文網頁顯示劃線折扣參考） */
+export const SUGGESTED_USD_ORIGINAL_PRICES: Record<string, number> = {
+  yearly: 83.88,
 };
 
 let isConfigured = false;

@@ -12,9 +12,44 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 
 const DEEPSEEK_API_URL = 'https://api.deepseek.com/chat/completions';
 const ALLOWED_MODELS = new Set(['deepseek-chat']);
-const MAX_MESSAGES = 30;
-const MAX_TOKENS_CAP = 4096;
-const MAX_TOTAL_CHARS = 24000;
+const MAX_MESSAGES = 6; // 已移除無限追問聊天，單次占卜僅需 system + user
+const MAX_TOKENS_CAP = 2800; // 控制單次最大輸出，防高成本長文濫用
+const MAX_TOTAL_CHARS = 12000;
+
+// 🔒 單實例滑動視窗 Fair-Use 速率限制（防腳本刷爆 VIP / 終身額度）
+const PER_MINUTE_LIMIT = 4;
+const PER_DAY_LIMIT = 30;
+const userRequestTimestamps = new Map<string, number[]>();
+
+function checkFairUseRateLimit(userId: string): { allowed: boolean; reason?: string } {
+  const now = Date.now();
+  const oneMinuteAgo = now - 60_000;
+  const oneDayAgo = now - 86_400_000;
+
+  const history = (userRequestTimestamps.get(userId) || []).filter((ts) => ts > oneDayAgo);
+  const recentMinuteCount = history.filter((ts) => ts > oneMinuteAgo).length;
+
+  if (recentMinuteCount >= PER_MINUTE_LIMIT) {
+    return { allowed: false, reason: '請求過於頻繁，請稍候片刻再進行下一次占卜' };
+  }
+  if (history.length >= PER_DAY_LIMIT) {
+    return { allowed: false, reason: '今日 AI 深度解讀已達公平使用上限（30 次），明日將自動重置' };
+  }
+
+  history.push(now);
+  userRequestTimestamps.set(userId, history);
+
+  // 防止 Map 無限增長
+  if (userRequestTimestamps.size > 5000) {
+    for (const [uid, times] of userRequestTimestamps.entries()) {
+      if (times.every((ts) => ts <= oneDayAgo)) {
+        userRequestTimestamps.delete(uid);
+      }
+    }
+  }
+
+  return { allowed: true };
+}
 
 const ALLOWED_ORIGINS = new Set([
   'https://majorarcana.app',
@@ -76,9 +111,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(405).json({ error: 'Method Not Allowed' });
   }
 
-  // 🔒 強制登入驗證：必須持有有效的 Supabase JWT Token 才能呼叫 AI 解讀，防止未登入濫用額度
+  // 🔒 強制登入驗證 + Fair-Use 速率限制：必須持有有效 Supabase JWT Token 才能呼叫 AI 解讀
   const supabaseUrl = (process.env.VITE_SUPABASE_URL || '').trim().replace(/\/$/, '');
   const supabaseAnonKey = (process.env.VITE_SUPABASE_ANON_KEY || '').trim();
+  let verifiedUserId: string | null = null;
   if (supabaseUrl && supabaseAnonKey) {
     const authHeader = String(req.headers.authorization || '').trim();
     const token = authHeader.toLowerCase().startsWith('bearer ') ? authHeader.slice(7).trim() : '';
@@ -95,9 +131,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!authResp.ok) {
         return res.status(401).json({ error: 'Invalid or expired session' });
       }
+      const authUser = await authResp.json();
+      verifiedUserId = authUser?.id || null;
     } catch (authErr) {
       console.error('[api/ai] Auth verification failed:', authErr);
       return res.status(401).json({ error: 'Unable to verify session' });
+    }
+  }
+
+  if (verifiedUserId) {
+    const rateCheck = checkFairUseRateLimit(verifiedUserId);
+    if (!rateCheck.allowed) {
+      return res.status(429).json({ error: rateCheck.reason || 'Too Many Requests' });
     }
   }
 

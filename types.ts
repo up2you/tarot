@@ -51,6 +51,8 @@ export interface User {
   readingsCount: number;
   spending: number;
   isVip: boolean;
+  creditsBalance?: number;           // AI 深度解讀點數餘額
+  subscriptionType?: string;         // free | credits | monthly | yearly | lifetime
   freeReadingsRemaining?: number;    // 剩餘免費占卜次數
   bio?: string;
   theme: AppTheme;

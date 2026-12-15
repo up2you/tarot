@@ -187,17 +187,17 @@
     "journey_hint": "당신의 점술 여정"
   },
   "upgrade": {
-    "title": "신탁 횟수가 소진되었습니다",
-    "desc": "이번 달 무료 점술 횟수를 모두 사용했습니다",
-    "vip_hint": "VIP로 업그레이드하면 무제한 점술이 가능합니다",
-    "benefits_title": "👑 VIP 전용 혜택",
-    "benefit_1": "AI 개인 맞춤형 심층 리딩 이용",
-    "benefit_2": "켈틱 크로스·연간 운세 등 모든 스프레드 잠금 해제",
+    "title": "AI 심층 리딩 및 고급 스프레드 잠금 해제",
+    "desc": "AI 리딩 크레딧 또는 VIP 업그레이드로 맞춤형 AI 전체 심층 해석과 켈틱 크로스·연간 운세 스프레드를 이용해 보세요.",
+    "vip_hint": "크레딧 패키지 또는 VIP 플랜을 선택할 수 있습니다",
+    "benefits_title": "👑 프리미엄 혜택",
+    "benefit_1": "AI 개인 맞춤형 전체 심층 리딩 이용",
+    "benefit_2": "전체 13종 스프레드 잠금 해제 (켈틱 크로스·연간 운세 포함)",
     "benefit_3": "방해 없는 순수 타로 리추얼 경험",
-    "benefit_4": "별빛·바로크·사이버펑크 전체 테마 지원",
-    "upgrade_now": "지금 VIP로 업그레이드",
+    "benefit_4": "만료 없는 크레딧 패키지 또는 매일 즐기는 VIP 플랜",
+    "upgrade_now": "플랜 및 크레딧 보기",
     "later": "나중에",
-    "monthly_reset": "무료 할당량은 매월 초기화 · 현재 남은 횟수 {{count}}회"
+    "monthly_reset": "무료 회원도 11종 일상 신탁 스프레드를 언제나 무료 이용 · 크레딧 만료 없음"
   },
   "pricing": {
     "title": "🔮 완전한 타로 경험 해제",
@@ -228,15 +228,18 @@
       "credits_20": "20회 AI 해석 크레딧",
       "monthly": "월간 VIP 회원",
       "yearly": "연간 VIP 회원",
-      "lifetime": "평생 VIP 회원"
+      "lifetime": "평생 VIP 에디션"
     },
     "status": {
       "lifetime": "평생 VIP 회원",
       "yearly": "연간 VIP (만료: {{expires}})",
       "monthly": "월간 VIP (만료: {{expires}})",
       "credits": "크레딧 회원 (잔액: {{credits}} 포인트)",
-      "free": "무료 회원 (남은 횟수 {{remaining}}회)"
+      "free": "무료 회원 (신탁 데이터베이스 모드)"
     },
+    "save_percent": "{{percent}}% 할인",
+    "avg_per_month_usd": "월 평균 US$ {{price}}",
+    "fair_use_note": "⚖️ 공정 사용 정책: 안정적인 서비스 품질 유지를 위해 VIP 회원은 일일 최대 30회의 AI 전체 심층 리딩이 보장됩니다. 크레딧은 만료되지 않으며, 카드 스타일 샵의 덱은 별도 소장 상품입니다.",
     "feature_no_expiry": "만료 기간 없음 · 정기 결제 부담 없음",
     "feature_vip_experience": "방해 없는 순수 타로 리추얼 경험",
     "buy_lifetime": "평생 소장 구매"

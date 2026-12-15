@@ -187,17 +187,17 @@
     "journey_hint": "Your Divination Journey"
   },
   "upgrade": {
-    "title": "Oracle Uses Exhausted",
-    "desc": "You have used all your free readings this month",
-    "vip_hint": "Upgrade to VIP for unlimited readings",
-    "benefits_title": "👑 VIP Exclusive Benefits",
+    "title": "Unlock Full AI Readings & Advanced Spreads",
+    "desc": "Use AI Reading Credits or upgrade to VIP to unlock personalized full-AI readings and advanced spreads like Celtic Cross & Yearly Forecast.",
+    "vip_hint": "Choose flexible credits or VIP access",
+    "benefits_title": "👑 Premium Benefits",
     "benefit_1": "Full personalized AI tarot interpretations",
-    "benefit_2": "Unlock all advanced spreads (Celtic Cross & Yearly)",
+    "benefit_2": "Unlock all 13 spreads (including Celtic Cross & Yearly)",
     "benefit_3": "Distraction-free sacred reading ritual",
-    "benefit_4": "Full access to Celestial, Baroque & Cyberpunk themes",
-    "upgrade_now": "Upgrade to VIP Now",
+    "benefit_4": "Pay-as-you-go credits (never expire) or daily VIP access",
+    "upgrade_now": "View Plans & Credits",
     "later": "Maybe Later",
-    "monthly_reset": "Free quota resets monthly · {{count}} remaining"
+    "monthly_reset": "Free members can still enjoy 11 daily Oracle spreads anytime · Credits never expire"
   },
   "pricing": {
     "title": "🔮 Unlock the Full Tarot Experience",
@@ -228,15 +228,18 @@
       "credits_20": "20 AI Readings",
       "monthly": "Monthly VIP Pass",
       "yearly": "Yearly VIP Pass",
-      "lifetime": "Lifetime VIP Pass"
+      "lifetime": "Lifetime VIP Edition"
     },
     "status": {
       "lifetime": "Lifetime VIP Member",
       "yearly": "Yearly VIP (Expires: {{expires}})",
       "monthly": "Monthly VIP (Expires: {{expires}})",
       "credits": "Credits Member (Balance: {{credits}} pts)",
-      "free": "Free Member ({{remaining}} free readings left)"
+      "free": "Free Member (Oracle Mode)"
     },
+    "save_percent": "Save {{percent}}%",
+    "avg_per_month_usd": "Avg. US$ {{price}} / mo",
+    "fair_use_note": "⚖️ Fair Use Policy: To ensure reliable quality for all members, VIP plans include up to 30 full AI deep readings per day. Credit packs never expire. Card Style Shop decks are separate collectibles not included in VIP.",
     "feature_no_expiry": "Credits never expire · No subscription",
     "feature_vip_experience": "Distraction-free ritual experience",
     "buy_lifetime": "Unlock Forever"

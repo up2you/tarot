@@ -431,11 +431,20 @@ const App: React.FC = () => {
           return;
         }
 
+        const isActiveVip = Boolean(
+          profile?.subscription_type &&
+          ['monthly', 'yearly', 'lifetime'].includes(profile.subscription_type) &&
+          (!profile.subscription_expires_at || new Date(profile.subscription_expires_at) > new Date())
+        );
+
         const appUser: User = {
           username: authUser.email,
           email: authUser.email,
+          supabaseId: authUser.id,
           displayName: profile?.display_name || authUser.email.split('@')[0],
-          isVip: profile?.subscription_type ? ['monthly', 'yearly', 'lifetime'].includes(profile.subscription_type) : false,
+          isVip: isActiveVip,
+          creditsBalance: profile?.credits_balance || 0,
+          subscriptionType: profile?.subscription_type || 'free',
           freeReadingsRemaining: Math.max(0, 3 - (profile?.free_readings_used || 0)),
           theme: AppTheme.BAROQUE,
           provider: 'google',
@@ -499,12 +508,21 @@ const App: React.FC = () => {
         return;
       }
 
+      const isActiveVip = Boolean(
+        profile?.subscription_type &&
+        ['monthly', 'yearly', 'lifetime'].includes(profile.subscription_type) &&
+        (!profile.subscription_expires_at || new Date(profile.subscription_expires_at) > new Date())
+      );
+
       // 轉換為 App 的 User 類型
       const appUser: User = {
         username: supabaseUser.email,
         email: supabaseUser.email,
+        supabaseId: supabaseUser.id,
         displayName: profile?.display_name || supabaseUser.email.split('@')[0],
-        isVip: profile?.subscription_type ? ['monthly', 'yearly', 'lifetime'].includes(profile.subscription_type) : false,
+        isVip: isActiveVip,
+        creditsBalance: profile?.credits_balance || 0,
+        subscriptionType: profile?.subscription_type || 'free',
         freeReadingsRemaining: Math.max(0, 3 - (profile?.free_readings_used || 0)),
         theme: AppTheme.BAROQUE,
         provider: 'google', // Supabase 認證視為 Google 類型
@@ -686,9 +704,36 @@ const App: React.FC = () => {
     try {
       let fullText = '';
 
-      // 🆕 判斷使用神諭資料庫或 AI
-      if (currentUser?.isVip) {
-        // VIP 用戶：使用 AI 串流解讀
+      // 🆕 判斷解讀引擎：VIP 暢享全 AI ／ 點數餘額 > 0 扣 1 點走全 AI ／ 免費會員走神諭資料庫＋AI 總結
+      let useFullAiEngine = Boolean(currentUser?.isVip);
+      if (!useFullAiEngine && (currentUser?.creditsBalance || 0) > 0 && currentUser?.supabaseId) {
+        const { data: deducted, error: deductErr } = await supabase.rpc('use_credits', {
+          p_user_id: currentUser.supabaseId,
+          p_credits: 1,
+          p_usage_type: 'reading',
+        });
+        if (!deductErr && deducted === true) {
+          useFullAiEngine = true;
+          const nextCredits = Math.max(0, (currentUser.creditsBalance || 1) - 1);
+          const updatedUser: User = { ...currentUser, creditsBalance: nextCredits };
+          setCurrentUser(updatedUser);
+          sessionStorage.setItem('ethereal_user', JSON.stringify(updatedUser));
+          toast.info(
+            (i18n.language === 'zh-TW' || i18n.language === 'zh-CN')
+              ? `🎯 已消耗 1 點啟動 AI 全程深度解讀（剩餘 ${nextCredits} 點）`
+              : `🎯 1 AI credit used for full deep reading (${nextCredits} left)`
+          );
+        }
+      }
+
+      if (useFullAiEngine) {
+        // VIP / 點數用戶：使用 AI 全程深度串流解讀
+        if (currentUser?.isVip && currentUser?.supabaseId) {
+          void supabase.rpc('increment_user_reading_usage', {
+            p_user_id: currentUser.supabaseId,
+            p_consume_free: false,
+          });
+        }
         const chat = createTarotSession(question, spread, i18n.language);
         setAiChat(chat);
 
@@ -1388,22 +1433,31 @@ const App: React.FC = () => {
                   <p className="text-[#d4af37]/60 font-cinzel text-sm tracking-widest">
                     {t('main.vip_unlimited')}
                   </p>
+                ) : (currentUser.creditsBalance || 0) > 0 ? (
+                  <div
+                    className="inline-flex items-center gap-3 px-5 py-2 rounded-full border border-[#d4af37]/40 bg-black/35 cursor-pointer hover:border-[#d4af37]/75 transition-all"
+                    onClick={() => {
+                      setPreviousPage('main');
+                      setCurrentPage('pricing');
+                    }}
+                  >
+                    <span className="text-[#d4af37]/80 font-cinzel text-sm tracking-wider">
+                      🎯 {i18n.language === 'zh-TW' || i18n.language === 'zh-CN' ? 'AI 深度解讀點數' : 'AI Deep Reading Credits'}
+                    </span>
+                    <span className="font-cinzel font-black text-lg text-[#f3e5ab]">
+                      {currentUser.creditsBalance}
+                    </span>
+                  </div>
                 ) : (
                   <div
-                    className="inline-flex items-center gap-3 px-5 py-2 rounded-full border border-[#d4af37]/30 bg-black/30 cursor-pointer hover:border-[#d4af37]/60 transition-all"
+                    className="inline-flex items-center gap-2.5 px-5 py-2 rounded-full border border-[#d4af37]/30 bg-black/30 cursor-pointer hover:border-[#d4af37]/70 transition-all"
                     onClick={() => setShowUpgradeModal(true)}
                   >
-                    <span className="text-[#d4af37]/60 font-cinzel text-sm tracking-widest">
-                      {t('main.readings_remaining')}
+                    <span className="text-[#d4af37]/75 font-cinzel text-xs sm:text-sm tracking-wider">
+                      ✨ {i18n.language === 'zh-TW' || i18n.language === 'zh-CN'
+                        ? '免費神諭模式 · 升級解鎖 AI 全程深度解讀'
+                        : 'Free Oracle Mode · Upgrade for Full AI Readings'}
                     </span>
-                    <span className={`font-cinzel font-black text-lg ${
-                      (currentUser.freeReadingsRemaining ?? 3) === 0
-                        ? 'text-red-400'
-                        : 'text-[#d4af37]'
-                      }`}>
-                      {currentUser.freeReadingsRemaining ?? 3}
-                    </span>
-                    <span className="text-[#d4af37]/40 text-xs">/ 3</span>
                   </div>
                 )}
               </div>
@@ -1456,18 +1510,20 @@ const App: React.FC = () => {
 
               <button
                 onClick={() => {
-                  if (currentUser?.isVip) {
+                  const hasPremium = Boolean(currentUser?.isVip || (currentUser?.creditsBalance || 0) > 0);
+                  if (hasPremium) {
                     setSelectedSpreadId('celtic_cross');
                   } else {
                     toast.info(t('main.celtic_cross_unlock_hint'));
+                    setShowUpgradeModal(true);
                   }
                 }}
-                className={`w-full py-4 rounded-full font-cinzel font-black tracking-widest transition-all ${currentUser?.isVip
+                className={`w-full py-4 rounded-full font-cinzel font-black tracking-widest transition-all ${(currentUser?.isVip || (currentUser?.creditsBalance || 0) > 0)
                   ? 'bg-[#d4af37] text-black hover:brightness-110'
                   : 'border-2 border-yellow-500/50 text-yellow-500 hover:bg-yellow-500/10'
                   }`}
               >
-                {currentUser?.isVip ? t('main.use_celtic_cross') : t('main.unlock_vip_spread')}
+                {(currentUser?.isVip || (currentUser?.creditsBalance || 0) > 0) ? t('main.use_celtic_cross') : t('main.unlock_vip_spread')}
               </button>
             </div>
           </div>
@@ -1476,8 +1532,11 @@ const App: React.FC = () => {
 
       {currentPage === 'main' && appState === AppState.SELECT_SPREAD && currentUser && (
         <SpreadSelector
-          isVip={currentUser.isVip}
+          isVip={Boolean(currentUser.isVip || (currentUser.creditsBalance || 0) > 0)}
           onSelectSpread={handleSelectSpread}
+          onRequireUpgrade={() => {
+            setShowUpgradeModal(true);
+          }}
           onBack={() => setAppState(AppState.WELCOME)}
         />
       )}

@@ -1,6 +1,6 @@
 /**
- * 升級 VIP 彈窗元件
- * 當用戶免費額度用完時顯示
+ * 升級 VIP / 購買點數彈窗元件
+ * 當免費用戶點擊進階牌陣或主動點擊升級時顯示
  */
 
 import React from 'react';
@@ -54,7 +54,7 @@ const UpgradeModal: React.FC<UpgradeModalProps> = ({ onClose, onUpgrade, remaini
                     {t('upgrade.title')}
                 </h2>
 
-                <p className="text-[#d4af37]/60 font-lora italic mb-8 leading-relaxed">
+                <p className="text-[#d4af37]/60 font-lora italic mb-8 leading-relaxed whitespace-pre-line">
                     {t('upgrade.desc')}
                 </p>
 
@@ -99,8 +99,8 @@ const UpgradeModal: React.FC<UpgradeModalProps> = ({ onClose, onUpgrade, remaini
                     </button>
                 </div>
 
-                {/* 額度提示 */}
-                <p className="mt-6 text-[#d4af37]/30 text-xs font-cinzel">
+                {/* 底部說明 */}
+                <p className="mt-6 text-[#d4af37]/45 text-xs font-cinzel leading-relaxed">
                     {t('upgrade.monthly_reset', { count: remainingQuota })}
                 </p>
             </div>

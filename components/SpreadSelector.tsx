@@ -11,10 +11,11 @@ import { useToast } from './Toast';
 interface SpreadSelectorProps {
     isVip: boolean;
     onSelectSpread: (spreadId: string) => void;
+    onRequireUpgrade?: () => void;
     onBack: () => void;
 }
 
-const SpreadSelector: React.FC<SpreadSelectorProps> = ({ isVip, onSelectSpread, onBack }) => {
+const SpreadSelector: React.FC<SpreadSelectorProps> = ({ isVip, onSelectSpread, onRequireUpgrade, onBack }) => {
     const { t } = useTranslation();
     const toast = useToast();
     const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
@@ -29,7 +30,8 @@ const SpreadSelector: React.FC<SpreadSelectorProps> = ({ isVip, onSelectSpread, 
 
     const handleSelectSpread = (spreadId: string, isSpreadVip: boolean) => {
         if (isSpreadVip && !isVip) {
-            toast.info(t('spread_selector.vip_required') || '此牌陣為 VIP 專屬，請升級會員以解鎖');
+            toast.info(t('spread_selector.vip_required') || '此牌陣為 VIP／點數專屬，請升級或購買點數解鎖');
+            onRequireUpgrade?.();
             return;
         }
         onSelectSpread(spreadId);
@@ -109,9 +111,14 @@ const SpreadSelector: React.FC<SpreadSelectorProps> = ({ isVip, onSelectSpread, 
                         {/* 全面探索（凱爾特十字） */}
                         <button
                             type="button"
-                            onClick={() => handleSelectSpread('celtic_cross', false)}
+                            onClick={() => handleSelectSpread('celtic_cross', SPREADS.CELTIC_CROSS.isVip)}
                             className="relative p-6 text-center bg-[#160E2A]/90 border-2 border-[#D4AF37]/50 hover:border-[#FFD700] hover:bg-[#D4AF37]/20 transition-all duration-300 rounded-2xl shadow-[0_10px_30px_rgba(0,0,0,0.8)] hover:shadow-[0_15px_40px_rgba(0,0,0,0.9),0_0_25px_rgba(212,175,55,0.3)] active:scale-[0.98] cursor-pointer group"
                         >
+                            {SPREADS.CELTIC_CROSS.isVip && !isVip && (
+                                <span className="absolute top-3 right-3 px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-500/40 text-[10px] text-amber-300 font-bold">
+                                    👑 VIP
+                                </span>
+                            )}
                             <div className="text-4xl mb-3 group-hover:scale-110 transition-transform">🔮</div>
                             <h3 className="text-lg font-cinzel font-black text-[#F6E7B7] tracking-wider">
                                 {t('spread_selector.featured_celtic')}

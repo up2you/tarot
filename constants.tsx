@@ -211,7 +211,7 @@ export const SPREADS: Record<string, SpreadDefinition> = {
     nameZh: '凱爾特十字',
     category: SpreadCategory.GENERAL,
     description: '經典深度分析',
-    isVip: false, // 暫時開放測試
+    isVip: true, // VIP 與點數會員專屬深度牌陣
     defaultScenario: 'celtic_cross',
     positions: [
       { key: 'significator', name: '核心', description: '當前處境的核心' },
@@ -232,7 +232,7 @@ export const SPREADS: Record<string, SpreadDefinition> = {
     nameZh: '年度運勢',
     category: SpreadCategory.GENERAL,
     description: '12個月預測',
-    isVip: false, // 暫時開放測試
+    isVip: true, // VIP 與點數會員專屬深度牌陣
     defaultScenario: 'yearly',
     positions: [
       { key: 'jan', name: '一月', description: '一月運勢' },

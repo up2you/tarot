@@ -187,17 +187,17 @@
     "journey_hint": "你的占卜之旅"
   },
   "upgrade": {
-    "title": "神谕次数已用尽",
-    "desc": "您本月的免费占卜次数已用完",
-    "vip_hint": "升级 VIP 即可获得无限次占卜",
-    "benefits_title": "👑 VIP 专属权益",
-    "benefit_1": "畅享 AI 个性化深度解读",
-    "benefit_2": "完整解锁全部进阶牌阵（凯尔特十字／年度运势）",
+    "title": "解锁 AI 深度神谕与进阶牌阵",
+    "desc": "使用 AI 解读点数或升级 VIP 会员\n开启专属 AI 全程深度解读与凯尔特十字／年度运势牌阵",
+    "vip_hint": "升级点数或 VIP 解锁全部进阶体验",
+    "benefits_title": "👑 进阶解锁权益",
+    "benefit_1": "畅享 AI 个性化全程深度解读",
+    "benefit_2": "完整解锁全部 13 种牌阵（含凯尔特十字／年度运势）",
     "benefit_3": "纯净无干扰的星穹占卜仪式体验",
-    "benefit_4": "支持星空／巴洛克／赛博朋克全系列主题",
-    "upgrade_now": "立即升级 VIP",
+    "benefit_4": "支持单次点数包免绑订阅，或 VIP 每日畅享",
+    "upgrade_now": "查看点数与 VIP 方案",
     "later": "下次再说",
-    "monthly_reset": "免费额度每月重置 · 目前剩余 {{count}} 次"
+    "monthly_reset": "免费会员仍可随时使用 11 种日常神谕牌阵 · 点数包永不过期"
   },
   "pricing": {
     "title": "🔮 解锁完整塔罗体验",
@@ -228,15 +228,18 @@
       "credits_20": "20 次 AI 解读点数",
       "monthly": "月费 VIP 会员",
       "yearly": "年费 VIP 会员",
-      "lifetime": "终身 VIP 会员"
+      "lifetime": "终身 VIP 典藏版"
     },
     "status": {
       "lifetime": "终身 VIP 会员",
       "yearly": "年费 VIP (到期: {{expires}})",
       "monthly": "月费 VIP (到期: {{expires}})",
       "credits": "点数会员 (余额: {{credits}} 点)",
-      "free": "免费会员 (剩余 {{remaining}} 次体验)"
+      "free": "免费会员（神谕数据库模式）"
     },
+    "save_percent": "立省 {{percent}}%",
+    "avg_per_month_usd": "平均每月 US$ {{price}}",
+    "fair_use_note": "⚖️ 公平使用原则：为维持高品质与系统稳定，VIP 会员享每日最高 30 次 AI 全程深度解读保障；点数包永不过期；「牌面风格商店」属于独立收藏品项，不含于 VIP 方案内。",
     "feature_no_expiry": "点数永不过期・免绑月费",
     "feature_vip_experience": "纯净无干扰占卜仪式体验",
     "buy_lifetime": "一次买断・永久解锁"
