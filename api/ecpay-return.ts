@@ -153,6 +153,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         console.error('[ecpay-return] activate_subscription failed:', subError);
         return res.status(200).send('0|Subscription activation failed');
       }
+      // 📊 寫入每日 VIP 轉化統計（台北時區，失敗不影響金流回調）
+      try {
+        const taipeiDate = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+        await supabase.rpc('increment_daily_vip_conversions', { target_date: taipeiDate });
+      } catch (analyticsErr) {
+        console.warn('[ecpay-return] increment_daily_vip_conversions skipped:', analyticsErr);
+      }
     }
 
     return res.status(200).send('1|OK');

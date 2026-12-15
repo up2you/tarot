@@ -9,6 +9,7 @@ import { getSupabaseUser, getSupabaseUserProfile, onSupabaseAuthStateChange, sup
 import { getSettings, isAdminEmail } from './services/settingsService';
 import { getActiveAnnouncements, Announcement } from './services/announcementService';
 import { initIAP, logoutIAP } from './services/iapService';
+import { logVisit, logReading } from './services/analyticsService';
 import SpreadSelector from './components/SpreadSelector';
 import MobileCardViewer from './components/MobileCardViewer';
 import SettingsMenu from './components/SettingsMenu';
@@ -197,9 +198,10 @@ const App: React.FC = () => {
     }
   }, [getBackImageUrl]);
 
-  // 📱 初始化 Capacitor 原生行動端功能（狀態列、啟動畫面、返回鍵）
+  // 📱 初始化 Capacitor 原生行動端功能（狀態列、啟動畫面、返回鍵）與每日訪客追蹤（同裝置同日去重）
   useEffect(() => {
     initMobileApp();
+    void logVisit();
   }, []);
 
   // 📱 註冊 Android 硬體返回鍵的 App 內部導航處理
@@ -828,6 +830,19 @@ const App: React.FC = () => {
         }));
         const interpretationSummary = fullText.substring(0, 200);
         saveReading(question, cardsForRecord, currentUser?.theme || AppTheme.BAROQUE, interpretationSummary);
+
+        // 📊 寫入後台流量分析占卜統計（牌陣熱度 + 每日占卜趨勢 + 問題類別）
+        const recordedSpreadDef = selectedSpreadId
+          ? Object.values(SPREADS).find(s => s.id === selectedSpreadId)
+          : null;
+        const analyticsSpreadType = selectedSpreadId || (
+          spread.length === 1 ? 'single_card'
+            : spread.length === 10 ? 'celtic_cross'
+              : spread.length === 12 ? 'yearly'
+                : 'three_card'
+        );
+        const analyticsCategory = recordedSpreadDef?.category || detectScenario(question) || 'general';
+        void logReading(currentUser?.supabaseId || null, analyticsSpreadType, analyticsCategory);
       }
     } catch (error) {
       console.error('Interpretation error:', error);

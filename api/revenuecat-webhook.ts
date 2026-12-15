@@ -272,6 +272,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             updated_at: new Date().toISOString(),
           })
           .or(`user_id.eq.${userId},id.eq.${userId}`);
+
+        // 📊 正式環境首次開通／終身買斷 VIP 時寫入每日轉化統計（排除 SANDBOX 與自動續訂）
+        if (
+          env !== 'SANDBOX' &&
+          (event.type === 'INITIAL_PURCHASE' || event.type === 'NON_RENEWING_PURCHASE')
+        ) {
+          try {
+            const taipeiDate = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+            await supabase.rpc('increment_daily_vip_conversions', { target_date: taipeiDate });
+          } catch (analyticsErr) {
+            console.warn('[revenuecat-webhook] increment_daily_vip_conversions skipped:', analyticsErr);
+          }
+        }
       }
 
       return res.status(200).json({ ok: true, handled: event.type, paymentId });
