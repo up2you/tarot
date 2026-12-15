@@ -31,7 +31,6 @@ import UpgradeModal from './components/UpgradeModal';
 import { SUPPORTED_LANGUAGES } from './hooks/i18n';
 import { useToast } from './components/Toast';
 import { detectScenario, mapPositionToKey } from './services/scenarioDetection';
-import { getGuestRemaining, consumeGuestQuota, GUEST_DAILY_QUOTA_LIMIT } from './services/guestQuota';
 import { useAnimationSettings } from './hooks/useAnimationSettings';
 import RitualShuffle from './components/RitualShuffle';
 import DailyCard from './components/DailyCard';
@@ -68,16 +67,15 @@ const App: React.FC = () => {
   const [showDeckSwitcher, setShowDeckSwitcher] = useState(false);
   const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
 
-  // ⚡ 解讀會話持久化：頁面重載/切分頁/手機切後台後恢復（僅在確認有登入或訪客身分時才允許恢復）
+  // ⚡ 解讀會話持久化：頁面重載/切分頁/手機切後台後恢復（僅限已登入 Supabase 帳號）
   const SESSION_KEY = 'aetheris_reading_session_v1';
   const loadSession = useCallback((): Record<string, unknown> | null => {
     try {
-      const hasAuthOrGuest = Boolean(
-        sessionStorage.getItem('ethereal_user') ||
-        localStorage.getItem('supabase.auth.token') ||
-        localStorage.getItem('aetheris_guest') === 'true'
+      const hasAuth = Boolean(
+        sessionStorage.getItem('ethereal_user') &&
+        localStorage.getItem('supabase.auth.token')
       );
-      if (!hasAuthOrGuest) {
+      if (!hasAuth) {
         sessionStorage.removeItem(SESSION_KEY);
         return null;
       }
@@ -417,8 +415,9 @@ const App: React.FC = () => {
     };
     window.addEventListener('aetheris-logout', handleGlobalLogout);
 
-    // 啟動時真實核對 Supabase session（不盲信 sessionStorage 殘留資料）
+    // 啟動時真實核對 Supabase session（必須已登入帳號，完全停用訪客免登入）
     const verifyInitialAuth = async () => {
+      try { localStorage.removeItem('aetheris_guest'); } catch { /* ignore */ }
       const { data: { session } } = await supabase.auth.getSession();
       if (session?.user) {
         isLoggingOutRef.current = false;
@@ -426,29 +425,14 @@ const App: React.FC = () => {
         if (savedUser) {
           try {
             const user = JSON.parse(savedUser);
-            setCurrentUser(user);
-            setAppState((prev) => (prev === AppState.AUTH ? AppState.WELCOME : prev));
-            syncLocalAssets(user);
-          } catch { /* ignore */ }
-        }
-        return;
-      }
-
-      // 無 Supabase session：僅允許使用者主動點選過的訪客模式，否則一律強制回到登入頁
-      const isExplicitGuest = localStorage.getItem('aetheris_guest') === 'true';
-      if (isExplicitGuest) {
-        const savedUser = sessionStorage.getItem('ethereal_user');
-        if (savedUser) {
-          try {
-            const guest = JSON.parse(savedUser);
-            if (guest?.provider === 'local') {
-              setCurrentUser(guest);
+            if (user?.email) {
+              setCurrentUser(user);
               setAppState((prev) => (prev === AppState.AUTH ? AppState.WELCOME : prev));
-              syncLocalAssets(guest);
-              return;
+              syncLocalAssets(user);
             }
           } catch { /* ignore */ }
         }
+        return;
       }
 
       resetToLoggedOut();
@@ -491,10 +475,8 @@ const App: React.FC = () => {
         initIAP(authUser.id);
       } else {
         logoutIAP();
-        // 若非明確訪客模式，一旦 Supabase 登出／session 失效即刻鎖定並導回登入頁
-        if (localStorage.getItem('aetheris_guest') !== 'true') {
-          resetToLoggedOut();
-        }
+        // 一旦 Supabase 登出／session 失效，立刻清空會話並導回登入頁
+        resetToLoggedOut();
       }
     });
 
@@ -517,29 +499,6 @@ const App: React.FC = () => {
     sessionStorage.setItem('ethereal_user', JSON.stringify(user));
     setAppState(AppState.WELCOME);
     syncLocalAssets(user);
-  };
-
-  // 🆕 訪客模式：跳過登入直接體驗（本地會話，不寫入 Supabase）
-  const handleGuestMode = () => {
-    isLoggingOutRef.current = false;
-    playSound('draw');
-    const guestUser: User = {
-      username: 'guest',
-      displayName: t('profile_page.default_name') || '神秘旅人',
-      joinedDate: Date.now(),
-      readingsCount: 0,
-      spending: 0,
-      isVip: false,
-      theme: currentTheme,
-      provider: 'local',
-    };
-    // 訪客身分標記（localStorage 持久化，關閉瀏覽器仍在）
-    localStorage.setItem('aetheris_guest', 'true');
-    sessionStorage.setItem('ethereal_user', JSON.stringify(guestUser));
-    setCurrentUser(guestUser);
-    setShowDailyFirst(true); // 訪客進入冥想式每日卡首屏
-    setAppState(AppState.WELCOME);
-    syncLocalAssets(guestUser);
   };
 
   // 🆕 Supabase 認證成功處理
@@ -621,8 +580,8 @@ const App: React.FC = () => {
   };
 
   const handleStartShuffle = async () => {
-    // 🔒 權限防護：未登入且非訪客不得啟動占卜
-    if (!currentUser) {
+    // 🔒 權限防護：必須註冊／登入帳號才能占卜
+    if (!currentUser?.email) {
       setCurrentPage('main');
       setAppState(AppState.AUTH);
       return;
@@ -635,15 +594,6 @@ const App: React.FC = () => {
     if (!selectedSpreadId || (!question.trim() && !spreadDef?.defaultScenario)) return;
 
     if (!spreadDef) return;
-
-    // 🆕 訪客額度檢查（設計藍圖：3 次免費制）
-    if (!currentUser?.email && !currentUser?.isVip) {
-      if (getGuestRemaining() <= 0) {
-        toast.info(t('main.guest_quota_exhausted'));
-        setShowUpgradeModal(true);
-        return;
-      }
-    }
 
     // 🆕 如果是有默認場景的牌陣且問題為空，自動填入預設問題 (確保顯示正確)
     if (!question.trim() && spreadDef.defaultScenario) {
@@ -856,11 +806,6 @@ const App: React.FC = () => {
         }));
         const interpretationSummary = fullText.substring(0, 200);
         saveReading(question, cardsForRecord, currentUser?.theme || AppTheme.BAROQUE, interpretationSummary);
-
-        // 🆕 訪客：扣除一次免費額度
-        if (!currentUser?.email && !currentUser?.isVip) {
-          consumeGuestQuota();
-        }
       }
     } catch (error) {
       console.error('Interpretation error:', error);
@@ -1377,8 +1322,8 @@ const App: React.FC = () => {
       )}
       </Suspense>
 
-      {currentPage === 'main' && (!currentUser || appState === AppState.AUTH) && (
-        <AuthPage onAuthSuccess={handleSupabaseAuthSuccess} onGuestMode={handleGuestMode} />
+      {currentPage === 'main' && (!currentUser?.email || appState === AppState.AUTH) && (
+        <AuthPage onAuthSuccess={handleSupabaseAuthSuccess} />
       )}
 
       {currentPage === 'main' && currentUser && appState === AppState.WELCOME && showDailyFirst && (
@@ -1518,15 +1463,13 @@ const App: React.FC = () => {
                       {t('main.readings_remaining')}
                     </span>
                     <span className={`font-cinzel font-black text-lg ${
-                      (currentUser.email
-                        ? (currentUser.freeReadingsRemaining || 0)
-                        : getGuestRemaining()) === 0
+                      (currentUser.freeReadingsRemaining ?? 3) === 0
                         ? 'text-red-400'
                         : 'text-[#d4af37]'
                       }`}>
-                      {currentUser.email ? (currentUser.freeReadingsRemaining ?? 3) : getGuestRemaining()}
+                      {currentUser.freeReadingsRemaining ?? 3}
                     </span>
-                    <span className="text-[#d4af37]/40 text-xs">/ {currentUser.email ? 3 : GUEST_DAILY_QUOTA_LIMIT}</span>
+                    <span className="text-[#d4af37]/40 text-xs">/ 3</span>
                   </div>
                 )}
               </div>

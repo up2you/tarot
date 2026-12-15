@@ -237,18 +237,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onAuthSuccess, initialMode =
                             t={t}
                         />
 
-                        {/* 訪客模式入口 */}
-                        {onGuestMode && (
-                            <div className="mt-4 text-center">
-                                <button
-                                    type="button"
-                                    onClick={onGuestMode}
-                                    className="text-[#8A8A9E] hover:text-[#F6E7B7] font-serif text-sm tracking-wide transition-colors cursor-pointer underline underline-offset-4 decoration-[#D4AF37]/30 hover:decoration-[#D4AF37]"
-                                >
-                                    {t('auth.skip_login') || '跳過登入，直接體驗'}
-                                </button>
-                            </div>
-                        )}
+                        {/* 必須註冊或登入帳號後方可開始占卜 */}
                     </div>
 
                 </div>

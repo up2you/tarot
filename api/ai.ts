@@ -76,6 +76,31 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(405).json({ error: 'Method Not Allowed' });
   }
 
+  // 🔒 強制登入驗證：必須持有有效的 Supabase JWT Token 才能呼叫 AI 解讀，防止未登入濫用額度
+  const supabaseUrl = (process.env.VITE_SUPABASE_URL || '').trim().replace(/\/$/, '');
+  const supabaseAnonKey = (process.env.VITE_SUPABASE_ANON_KEY || '').trim();
+  if (supabaseUrl && supabaseAnonKey) {
+    const authHeader = String(req.headers.authorization || '').trim();
+    const token = authHeader.toLowerCase().startsWith('bearer ') ? authHeader.slice(7).trim() : '';
+    if (!token) {
+      return res.status(401).json({ error: 'Authentication required' });
+    }
+    try {
+      const authResp = await fetch(`${supabaseUrl}/auth/v1/user`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          apikey: supabaseAnonKey,
+        },
+      });
+      if (!authResp.ok) {
+        return res.status(401).json({ error: 'Invalid or expired session' });
+      }
+    } catch (authErr) {
+      console.error('[api/ai] Auth verification failed:', authErr);
+      return res.status(401).json({ error: 'Unable to verify session' });
+    }
+  }
+
   const apiKey = (process.env.DEEPSEEK_API_KEY || '').trim().replace(/^['"]|['"]$/g, '');
   if (!apiKey) {
     console.error('[api/ai] Missing DEEPSEEK_API_KEY environment variable');
