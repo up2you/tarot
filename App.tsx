@@ -1347,7 +1347,7 @@ const App: React.FC = () => {
         <div className="max-w-4xl w-full mt-6 md:mt-20 animate-fade-up">
           <header className="mb-8 md:mb-20 text-center animate-float">
             <h1 className="text-5xl md:text-8xl font-cinzel font-black tracking-tighter gold-text-shimmer mb-2">AETHERIS</h1>
-            <p className="text-[10px] md:text-[10px] font-cinzel tracking-[0.5em] md:tracking-[1.5em] text-[#d4af37]/80 uppercase">Baroque Divine Oracle</p>
+            <p className="text-[10px] md:text-[10px] font-cinzel tracking-[0.5em] md:tracking-[1.5em] text-[#d4af37]/80 uppercase">{t('app.subtitle')}</p>
           </header>
 
           <div className="divine-vessel p-12 md:p-20 shadow-2xl">

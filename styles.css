@@ -240,24 +240,30 @@
   transition: transform 0.12s ease-out;
 }
 
-/* === 主題變數定義 === */
-:root {
-  --theme-primary: #d4af37;
-  --theme-primary-light: #f3e5ab;
-  --theme-secondary: #8b0000;
-  --theme-bg: #050505;
-  --theme-bg-gradient: radial-gradient(circle at center, #1e0a0a 0%, #050000 100%);
-  --theme-vessel-bg: linear-gradient(180deg, rgba(5, 5, 5, 1) 0%, rgba(15, 5, 5, 1) 100%);
-  --theme-card-border: rgba(212, 175, 55, 0.4);
+/* === 主題變數定義（預設：Celestial 星空） === */
+:root,
+[data-theme="celestial"] {
+  --theme-primary: #a78bfa;
+  --theme-primary-light: #c4b5fd;
+  --theme-secondary: #fbbf24;
+  --theme-bg: #020617;
+  --theme-bg-gradient: radial-gradient(circle at center, #0f172a 0%, #020617 100%);
+  --theme-vessel-bg: linear-gradient(180deg, rgba(2, 6, 23, 0.95) 0%, rgba(15, 23, 42, 0.9) 100%);
+  --theme-card-border: rgba(167, 139, 250, 0.4);
   --theme-text: #ddd;
   /* 保持金色的標題元素 */
   --theme-gold: #d4af37;
   --theme-gold-light: #f3e5ab;
+  /* 容器漸變色 (Celestial: 深藍星空) */
+  --vessel-color-1: rgba(2, 6, 23, 0.95);
+  --vessel-color-2: rgba(15, 23, 42, 0.9);
+  --vessel-glow: rgba(167, 139, 250, 0.06);
+  --vessel-border: rgba(167, 139, 250, 0.25);
+  --vessel-shadow-glow: rgba(167, 139, 250, 0.08);
 }
 
-/* Baroque 主題 (預設) */
-[data-theme="baroque"],
-:root {
+/* Baroque 主題 */
+[data-theme="baroque"] {
   --theme-primary: #d4af37;
   --theme-primary-light: #f3e5ab;
   --theme-secondary: #8b0000;
@@ -293,26 +299,6 @@
   --vessel-glow: rgba(0, 255, 249, 0.06);
   --vessel-border: rgba(0, 255, 249, 0.25);
   --vessel-shadow-glow: rgba(0, 255, 249, 0.08);
-}
-
-/* Celestial 主題 */
-[data-theme="celestial"] {
-  --theme-primary: #a78bfa;
-  --theme-primary-light: #c4b5fd;
-  --theme-secondary: #fbbf24;
-  --theme-bg: #020617;
-  --theme-bg-gradient: radial-gradient(circle at center, #0f172a 0%, #020617 100%);
-  --theme-vessel-bg: linear-gradient(180deg, rgba(2, 6, 23, 0.95) 0%, rgba(15, 23, 42, 0.9) 100%);
-  --theme-card-border: rgba(167, 139, 250, 0.4);
-  /* 保持金色標題 */
-  --theme-gold: #d4af37;
-  --theme-gold-light: #f3e5ab;
-  /* 容器漸變色 (Celestial: 深藍) */
-  --vessel-color-1: rgba(2, 6, 23, 0.95);
-  --vessel-color-2: rgba(15, 23, 42, 0.9);
-  --vessel-glow: rgba(167, 139, 250, 0.06);
-  --vessel-border: rgba(167, 139, 250, 0.25);
-  --vessel-shadow-glow: rgba(167, 139, 250, 0.08);
 }
 
 body {
