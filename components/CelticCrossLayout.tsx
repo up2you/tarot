@@ -13,8 +13,9 @@
  */
 
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import TarotCard from './TarotCard';
-import { CardReading, TarotCardData } from '../types';
+import { CardReading } from '../types';
 
 interface CelticCrossLayoutProps {
     spread: (CardReading & { aiImage?: string })[];
@@ -31,9 +32,11 @@ const CelticCrossLayout: React.FC<CelticCrossLayoutProps> = ({
     cardBackImage,
     showCardNameLabel = true,  // 預設顯示
 }) => {
+    const { t } = useTranslation(['ui', 'cards']);
+
     // 確保有 10 張牌
     if (spread.length !== 10) {
-        return <div className="text-[#d4af37]/60">牌陣數量不正確</div>;
+        return <div className="text-[#d4af37]/60">{t('main.invalid_spread', '牌陣數量不正確')}</div>;
     }
 
     // 渲染單張牌
@@ -59,7 +62,7 @@ const CelticCrossLayout: React.FC<CelticCrossLayoutProps> = ({
                     />
                 </div>
                 {!isFlipped[index] && (
-                    <p className="mt-2 text-[#d4af37]/30 font-lora italic text-[10px] animate-pulse">點擊翻牌</p>
+                    <p className="mt-2 text-[#d4af37]/30 font-lora italic text-[10px] animate-pulse">{t('main.click_to_reveal')}</p>
                 )}
             </div>
         );

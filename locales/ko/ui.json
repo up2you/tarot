@@ -147,7 +147,9 @@
     "celtic_environment": "환경",
     "celtic_hopes_fears": "희망과 두려움",
     "celtic_outcome": "결과",
-    "energy_flowing": "지금 에너지가 흐르고 있습니다..."
+    "energy_flowing": "지금 에너지가 흐르고 있습니다...",
+    "yearly_hint": "모든 카드를 뒤집어 연간 전체 해석을 확인하세요",
+    "invalid_spread": "스프레드 카드 수가 올바르지 않습니다"
   },
   "settings": {
     "theme": "🎨 테마",

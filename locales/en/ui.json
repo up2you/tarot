@@ -147,7 +147,9 @@
     "celtic_environment": "Environment",
     "celtic_hopes_fears": "Hopes & Fears",
     "celtic_outcome": "Outcome",
-    "energy_flowing": "Energy is flowing right now..."
+    "energy_flowing": "Energy is flowing right now...",
+    "yearly_hint": "Flip all cards to unlock your full yearly forecast",
+    "invalid_spread": "Invalid spread card count"
   },
   "settings": {
     "theme": "🎨 Theme",

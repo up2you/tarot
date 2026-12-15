@@ -1,27 +1,137 @@
 {
   "cards": {
-    "0":  { "name": "愚者",           "upright": "正位", "reversed": "逆位" },
-    "1":  { "name": "魔術師",         "upright": "正位", "reversed": "逆位" },
-    "2":  { "name": "女教皇",         "upright": "正位", "reversed": "逆位" },
-    "3":  { "name": "皇后",           "upright": "正位", "reversed": "逆位" },
-    "4":  { "name": "皇帝",           "upright": "正位", "reversed": "逆位" },
-    "5":  { "name": "教皇",           "upright": "正位", "reversed": "逆位" },
-    "6":  { "name": "戀人",           "upright": "正位", "reversed": "逆位" },
-    "7":  { "name": "戰車",           "upright": "正位", "reversed": "逆位" },
-    "8":  { "name": "力量",           "upright": "正位", "reversed": "逆位" },
-    "9":  { "name": "隱士",           "upright": "正位", "reversed": "逆位" },
-    "10": { "name": "命運之輪",       "upright": "正位", "reversed": "逆位" },
-    "11": { "name": "正義",           "upright": "正位", "reversed": "逆位" },
-    "12": { "name": "倒吊人",         "upright": "正位", "reversed": "逆位" },
-    "13": { "name": "死亡",           "upright": "正位", "reversed": "逆位" },
-    "14": { "name": "節制",           "upright": "正位", "reversed": "逆位" },
-    "15": { "name": "惡魔",           "upright": "正位", "reversed": "逆位" },
-    "16": { "name": "高塔",           "upright": "正位", "reversed": "逆位" },
-    "17": { "name": "星星",           "upright": "正位", "reversed": "逆位" },
-    "18": { "name": "月亮",           "upright": "正位", "reversed": "逆位" },
-    "19": { "name": "太陽",           "upright": "正位", "reversed": "逆位" },
-    "20": { "name": "審判",           "upright": "正位", "reversed": "逆位" },
-    "21": { "name": "世界",           "upright": "正位", "reversed": "逆位" }
+    "0": {
+      "name": "愚者",
+      "upright": "正位",
+      "reversed": "逆位",
+      "quote": "以純真與信任踏出第一步，無限可能正在前方展開。"
+    },
+    "1": {
+      "name": "魔術師",
+      "upright": "正位",
+      "reversed": "逆位",
+      "quote": "你早已握有顯化夢想的一切工具，專注行動即可成真。"
+    },
+    "2": {
+      "name": "女教皇",
+      "upright": "正位",
+      "reversed": "逆位",
+      "quote": "在喧囂之外靜心傾聽，你的內在直覺早已知道答案。"
+    },
+    "3": {
+      "name": "皇后",
+      "upright": "正位",
+      "reversed": "逆位",
+      "quote": "以溫柔與美感滋養自己，豐盛正自然地向你流動。"
+    },
+    "4": {
+      "name": "皇帝",
+      "upright": "正位",
+      "reversed": "逆位",
+      "quote": "以清晰的界線與穩健紀律，為你的目標築起堅實根基。"
+    },
+    "5": {
+      "name": "教皇",
+      "upright": "正位",
+      "reversed": "逆位",
+      "quote": "尊重內心的核心信念，向值得信賴的智慧汲取力量。"
+    },
+    "6": {
+      "name": "戀人",
+      "upright": "正位",
+      "reversed": "逆位",
+      "quote": "跟隨真正與靈魂共鳴的選擇，愛與和諧自然降臨。"
+    },
+    "7": {
+      "name": "戰車",
+      "upright": "正位",
+      "reversed": "逆位",
+      "quote": "凝聚意志駕馭內在拉扯，堅定前行必能突破阻礙。"
+    },
+    "8": {
+      "name": "力量",
+      "upright": "正位",
+      "reversed": "逆位",
+      "quote": "真正的強大來自溫柔與耐心，以柔克剛無往不利。"
+    },
+    "9": {
+      "name": "隱士",
+      "upright": "正位",
+      "reversed": "逆位",
+      "quote": "暫時放慢腳步獨處沉澱，內在微光將照亮下一步。"
+    },
+    "10": {
+      "name": "命運之輪",
+      "upright": "正位",
+      "reversed": "逆位",
+      "quote": "命運之輪正在轉動，保持彈性順勢把握眼前的轉機。"
+    },
+    "11": {
+      "name": "正義",
+      "upright": "正位",
+      "reversed": "逆位",
+      "quote": "以誠實與客觀衡量眼前局勢，公允與真相必將站在你這邊。"
+    },
+    "12": {
+      "name": "倒吊人",
+      "upright": "正位",
+      "reversed": "逆位",
+      "quote": "主動暫停並換個角度看待，看似停頓其實正孕育頓悟。"
+    },
+    "13": {
+      "name": "死亡",
+      "upright": "正位",
+      "reversed": "逆位",
+      "quote": "溫柔告別已完成的舊章，為嶄新的蛻變與黎明騰出空間。"
+    },
+    "14": {
+      "name": "節制",
+      "upright": "正位",
+      "reversed": "逆位",
+      "quote": "不疾不徐調和生活節奏，恰到好處的平衡帶來深層療癒。"
+    },
+    "15": {
+      "name": "惡魔",
+      "upright": "正位",
+      "reversed": "逆位",
+      "quote": "看清束縛自己的執念與誘惑，打開鎖鏈的鑰匙就在你手裡。"
+    },
+    "16": {
+      "name": "高塔",
+      "upright": "正位",
+      "reversed": "逆位",
+      "quote": "讓搖搖欲墜的假象退場，破而後立才能站上更真實的土地。"
+    },
+    "17": {
+      "name": "星星",
+      "upright": "正位",
+      "reversed": "逆位",
+      "quote": "風雨已過星光閃耀，懷抱希望前行，宇宙正在溫柔祝福你。"
+    },
+    "18": {
+      "name": "月亮",
+      "upright": "正位",
+      "reversed": "逆位",
+      "quote": "穿越月影與不安的迷霧，分清直覺與想像就能安穩前行。"
+    },
+    "19": {
+      "name": "太陽",
+      "upright": "正位",
+      "reversed": "逆位",
+      "quote": "迎向毫無陰霾的燦爛陽光，大方展現你的光芒與喜悅。"
+    },
+    "20": {
+      "name": "審判",
+      "upright": "正位",
+      "reversed": "逆位",
+      "quote": "寬恕過往並聽見內心的召喚，勇敢升級成為更好的自己。"
+    },
+    "21": {
+      "name": "世界",
+      "upright": "正位",
+      "reversed": "逆位",
+      "quote": "階段圓滿大成，慶祝你的收穫並準備擁抱更遼闊的世界。"
+    }
   },
   "position": {
     "upright": "正位",

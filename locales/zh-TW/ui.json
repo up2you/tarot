@@ -147,7 +147,9 @@
     "celtic_environment": "環境",
     "celtic_hopes_fears": "希望與恐懼",
     "celtic_outcome": "結果",
-    "energy_flowing": "此刻的能量正在流動中..."
+    "energy_flowing": "此刻的能量正在流動中...",
+    "yearly_hint": "翻開所有牌以獲得完整年度解讀",
+    "invalid_spread": "牌陣數量不正確"
   },
   "settings": {
     "theme": "🎨 主題風格",

@@ -5,6 +5,7 @@
  */
 
 import React, { forwardRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import { CardReading } from '../types';
 
 interface ShareCardPreviewProps {
@@ -15,6 +16,7 @@ interface ShareCardPreviewProps {
 
 const ShareCardPreview = forwardRef<HTMLDivElement, ShareCardPreviewProps>(
     ({ spread, question, interpretation }, ref) => {
+        const { t } = useTranslation(['ui', 'cards']);
         // 摘取解讀摘要（前 120 字）
         const getSummary = (text: string) => {
             const cleaned = text
@@ -34,6 +36,7 @@ const ShareCardPreview = forwardRef<HTMLDivElement, ShareCardPreviewProps>(
 
         // 渲染單張牌
         const renderCard = (s: typeof spread[0], idx: number, size: 'sm' | 'xs' = 'sm') => {
+            const localizedName = t(`cards:cards.${s.card.id}.name`, s.card.nameZh);
             const sizeClasses = size === 'xs'
                 ? 'w-12 h-20'
                 : 'w-20 h-32';
@@ -45,13 +48,13 @@ const ShareCardPreview = forwardRef<HTMLDivElement, ShareCardPreviewProps>(
                     >
                         <img
                             src={s.aiImage || s.card.image}
-                            alt={s.card.nameZh}
+                            alt={localizedName}
                             className={`w-full h-full object-cover ${s.isReversed ? 'rotate-180' : ''}`}
                             crossOrigin="anonymous"
                         />
                     </div>
                     <p className={`text-[#f3e5ab] font-bold mt-1 ${size === 'xs' ? 'text-[8px]' : 'text-xs'}`}>
-                        {s.card.nameZh}
+                        {localizedName}
                     </p>
                 </div>
             );
@@ -112,7 +115,7 @@ const ShareCardPreview = forwardRef<HTMLDivElement, ShareCardPreviewProps>(
 
                 {/* 解讀摘要 */}
                 <div className="mb-6">
-                    <p className="text-[#d4af37]/60 text-xs tracking-widest mb-2">神諭啟示</p>
+                    <p className="text-[#d4af37]/60 text-xs tracking-widest mb-2">{t('main.oracle_reading_header')}</p>
                     <p className="text-[#ccc] text-sm leading-relaxed">
                         {summary}
                     </p>

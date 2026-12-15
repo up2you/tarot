@@ -147,7 +147,9 @@
     "celtic_environment": "環境",
     "celtic_hopes_fears": "希望と恐れ",
     "celtic_outcome": "結果",
-    "energy_flowing": "今、エネルギーが流れています..."
+    "energy_flowing": "今、エネルギーが流れています...",
+    "yearly_hint": "すべてのカードをめくって年間リーディングを見る",
+    "invalid_spread": "スプレッドの枚数が正しくありません"
   },
   "settings": {
     "theme": "🎨 テーマ",

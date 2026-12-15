@@ -1265,6 +1265,7 @@ const App: React.FC = () => {
             setShowDailyFirst(false);
           }}
           getCardImageUrl={getCardImageUrl}
+          getLocalizedCardName={(cardId, fallback) => t(`cards:cards.${cardId}.name`, fallback)}
           language={i18n.language === 'zh-TW' || i18n.language === 'zh-CN' ? 'zh' : 'en'}
         />
       )}
@@ -1709,8 +1710,8 @@ const App: React.FC = () => {
                         {spread.slice(0, 3).map((s, i) => (
                           <div key={i} className="flex flex-col items-center gap-2">
                             <img
-                              src={s.aiImage || s.card.image}
-                              alt={s.card.nameZh}
+                              src={getCardImageUrl(s.card.id) || s.aiImage || s.card.image}
+                              alt={t(`cards:cards.${s.card.id}.name`, s.card.nameZh)}
                               className="w-14 h-20 md:w-16 md:h-24 object-cover rounded-md border border-[#d4af37]/30 shadow-lg"
                             />
                             <span className="text-[#f3e5ab] font-cinzel text-[10px] md:text-xs tracking-wider">

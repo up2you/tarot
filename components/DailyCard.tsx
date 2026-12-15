@@ -27,7 +27,7 @@ const DailyCard: React.FC<DailyCardProps> = ({
   onStartReading,
   onViewReading,
 }) => {
-  const { t } = useTranslation();
+  const { t } = useTranslation(['ui', 'cards']);
   const { playSound } = useThemedSounds();
 
   // 每日卡：以日期為種子選一張（每天固定，午夜更新）
@@ -84,8 +84,10 @@ const DailyCard: React.FC<DailyCardProps> = ({
     setTimeout(() => setShowGlow(true), 700);
   }, [isFlipped, playSound, revealedCard.id, todayKey]);
 
-  // 每日一句（從意義中提取，實際可用 AI 生成）
-  const dailyQuote = revealedCard.meaning.split('.')[0] + '.';
+  // 依目前語系解析牌名與每日一句
+  const localizedCardName = String(t(`cards:cards.${revealedCard.id}.name`, { defaultValue: revealedCard.nameZh }));
+  const showEnglishSub = localizedCardName.trim().toLowerCase() !== revealedCard.name.trim().toLowerCase();
+  const dailyQuote = String(t(`cards:cards.${revealedCard.id}.quote`, { defaultValue: revealedCard.meaning.split('.')[0] + '.' }));
 
   return (
     <div className="w-full max-w-md mx-auto flex flex-col items-center animate-fade-up">
@@ -137,19 +139,21 @@ const DailyCard: React.FC<DailyCardProps> = ({
           <div className="card-face card-front-side">
             <img
               src={getCardImageUrl?.(revealedCard.id) || revealedCard.image}
-              alt={revealedCard.nameZh}
+              alt={localizedCardName}
               className="w-full h-full object-cover"
               draggable={false}
             />
             <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent" />
             {/* 卡名標籤 */}
             <div className="absolute bottom-4 left-1/2 -translate-x-1/2 w-[85%] text-center">
-              <p className="text-white font-cinzel font-bold text-lg tracking-[0.2em] drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)]">
-                {revealedCard.nameZh}
+              <p className="text-white font-cinzel font-bold text-lg tracking-[0.15em] drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)]">
+                {localizedCardName}
               </p>
-              <p className="text-[#d4af37]/80 font-cinzel text-[10px] tracking-[0.4em] uppercase mt-1">
-                {revealedCard.name}
-              </p>
+              {showEnglishSub && (
+                <p className="text-[#d4af37]/80 font-cinzel text-[10px] tracking-[0.4em] uppercase mt-1">
+                  {revealedCard.name}
+                </p>
+              )}
             </div>
           </div>
         </div>

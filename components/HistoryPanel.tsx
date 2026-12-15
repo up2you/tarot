@@ -20,9 +20,14 @@ interface HistoryPanelProps {
     onClose: () => void;
 }
 
+/** 依名稱查詢牌卡資料 */
+const findCardMeta = (nameZh: string, nameEn?: string) => {
+    return MAJOR_ARCANA.find(c => c.nameZh === nameZh || (nameEn && c.name === nameEn)) || null;
+};
+
 /** 依 nameZh 查詢牌卡圖片 */
-const getCardImage = (nameZh: string): string | null => {
-    const card = MAJOR_ARCANA.find(c => c.nameZh === nameZh);
+const getCardImage = (nameZh: string, nameEn?: string): string | null => {
+    const card = findCardMeta(nameZh, nameEn);
     return card ? card.image : null;
 };
 
@@ -199,16 +204,18 @@ const HistoryPanel: React.FC<HistoryPanelProps> = ({ onClose }) => {
                                                                 {/* 實際牌卡圖 */}
                                                                 <div className="flex -space-x-3">
                                                                     {record.cards.slice(0, 3).map((card, idx) => {
-                                                                        const img = getCardImage(card.nameZh);
+                                                                        const meta = findCardMeta(card.nameZh, card.name);
+                                                                        const img = meta ? meta.image : null;
+                                                                        const localizedName = meta ? t(`cards:cards.${meta.id}.name`, card.nameZh) : card.nameZh;
                                                                         return img ? (
                                                                             <div
                                                                                 key={idx}
                                                                                 className="w-8 h-11 rounded border border-[#d4af37]/30 overflow-hidden shadow-lg"
-                                                                                title={`${card.nameZh} (${card.isReversed ? t('history.reversed') : t('history.upright')})`}
+                                                                                title={`${localizedName} (${card.isReversed ? t('history.reversed') : t('history.upright')})`}
                                                                             >
                                                                                 <img
                                                                                     src={img}
-                                                                                    alt={card.nameZh}
+                                                                                    alt={localizedName}
                                                                                     className={`w-full h-full object-cover ${card.isReversed ? 'rotate-180' : ''}`}
                                                                                 />
                                                                             </div>
@@ -248,20 +255,25 @@ const HistoryPanel: React.FC<HistoryPanelProps> = ({ onClose }) => {
                                         <div className="py-4 border-b border-[#d4af37]/10">
                                             <p className="text-[10px] font-cinzel text-[#d4af37]/40 tracking-widest mb-3">{t('history.spread')}</p>
                                             <div className="grid grid-cols-3 gap-3">
-                                                {record.cards.map((card, idx) => (
-                                                    <div key={idx} className="text-center">
-                                                        <p className="text-[8px] font-cinzel text-[#d4af37]/40 uppercase mb-1">
-                                                            {card.position}
-                                                        </p>
-                                                        <div className={`p-2 rounded border border-[#d4af37]/20 ${card.isReversed ? 'bg-red-900/10' : 'bg-[#d4af37]/5'}`}>
-                                                            <p className="text-sm text-[#d4af37] font-cinzel">{card.nameZh}</p>
-                                                            <p className="text-[10px] text-[#d4af37]/40">{card.name}</p>
-                                                            <p className={`text-[10px] mt-1 ${card.isReversed ? 'text-red-400/60' : 'text-green-400/60'}`}>
-                                                                {card.isReversed ? i18n.t('cards:position.reversed') : i18n.t('cards:position.upright')}
+                                                {record.cards.map((card, idx) => {
+                                                    const meta = findCardMeta(card.nameZh, card.name);
+                                                    const localizedName = meta ? t(`cards:cards.${meta.id}.name`, card.nameZh) : card.nameZh;
+                                                    const showSubEn = card.name && localizedName.trim().toLowerCase() !== card.name.trim().toLowerCase();
+                                                    return (
+                                                        <div key={idx} className="text-center">
+                                                            <p className="text-[8px] font-cinzel text-[#d4af37]/40 uppercase mb-1">
+                                                                {card.position}
                                                             </p>
+                                                            <div className={`p-2 rounded border border-[#d4af37]/20 ${card.isReversed ? 'bg-red-900/10' : 'bg-[#d4af37]/5'}`}>
+                                                                <p className="text-sm text-[#d4af37] font-cinzel">{localizedName}</p>
+                                                                {showSubEn && <p className="text-[10px] text-[#d4af37]/40">{card.name}</p>}
+                                                                <p className={`text-[10px] mt-1 ${card.isReversed ? 'text-red-400/60' : 'text-green-400/60'}`}>
+                                                                    {card.isReversed ? i18n.t('cards:position.reversed') : i18n.t('cards:position.upright')}
+                                                                </p>
+                                                            </div>
                                                         </div>
-                                                    </div>
-                                                ))}
+                                                    );
+                                                })}
                                             </div>
                                         </div>
 

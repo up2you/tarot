@@ -1,5 +1,6 @@
 
 import React, { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { TarotCardData } from '../types';
 import { useAnimationSettings } from '../hooks/useAnimationSettings';
 import { useTilt } from '../hooks/useTilt';
@@ -27,9 +28,12 @@ const TarotCard: React.FC<TarotCardProps> = ({
   showNameLabel = true,  // 預設顯示
   enableTouchTilt = true,
 }) => {
+  const { t } = useTranslation(['ui', 'cards']);
   const [showLight, setShowLight] = useState(false);
   const [showRipple, setShowRipple] = useState(false);
   const { settings: animSettings } = useAnimationSettings();
+  const localizedCardName = card ? String(t(`cards:cards.${card.id}.name`, { defaultValue: card.nameZh })) : '';
+  const showEnglishSub = card ? localizedCardName.trim().toLowerCase() !== card.name.trim().toLowerCase() : false;
   // 小尺寸（xs）卡片不啟用觸控傾斜：效果不明顯且會干擾小卡片點擊
   const { tilt, onMouseMove, onMouseLeave, onTouchStart, onTouchMove, onTouchEnd } = useTilt(
     animSettings.tiltEnabled,
@@ -113,7 +117,7 @@ const TarotCard: React.FC<TarotCardProps> = ({
             <img
               src={customBack}
               className="w-full h-full object-cover"
-              alt="聖殿之印"
+              alt={t('main.card_back_alt')}
             />
           ) : <DefaultMysticPattern />}
           <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/20"></div>
@@ -130,7 +134,7 @@ const TarotCard: React.FC<TarotCardProps> = ({
                 {/* 核心牌面圖片 */}
                 <img
                   src={card.image}
-                  alt={card.nameZh}
+                  alt={localizedCardName}
                   className="w-full h-full object-cover"
                   loading="eager"
                 />
@@ -159,11 +163,11 @@ const TarotCard: React.FC<TarotCardProps> = ({
               {showNameLabel && (
                 <div className={`absolute left-1/2 -translate-x-1/2 w-[88%] transition-all duration-1000 ${isFlipped ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'} ${size === 'xs' ? 'bottom-1' : size === 'sm' ? 'bottom-1' : 'bottom-6'}`}>
                   <div className={`bg-[#fdfcf0]/90 backdrop-blur-md border border-[#d4af37] shadow-[0_15px_30px_rgba(0,0,0,1)] rounded-sm text-center ${size === 'xs' ? 'py-0.5 px-0.5' : size === 'sm' ? 'py-0.5 px-1' : 'py-2 px-1'}`}>
-                    <p className={`text-black font-cinzel font-black leading-tight ${size === 'xs' ? 'text-[8px] tracking-[0.1em]' : size === 'sm' ? 'text-[10px] tracking-[0.1em]' : 'text-xl tracking-[0.2em]'}`}>{card.nameZh}</p>
-                    {size === 'lg' || size === 'md' ? (
+                    <p className={`text-black font-cinzel font-black leading-tight ${size === 'xs' ? 'text-[8px] tracking-[0.06em]' : size === 'sm' ? 'text-[10px] tracking-[0.08em]' : 'text-lg tracking-[0.12em]'}`}>{localizedCardName}</p>
+                    {(size === 'lg' || size === 'md') && showEnglishSub ? (
                       <>
                         <div className="w-1/3 h-px bg-black/20 mx-auto my-1"></div>
-                        <p className="text-black/60 uppercase font-cinzel font-bold text-[8px] tracking-[0.4em]">{card.name}</p>
+                        <p className="text-black/60 uppercase font-cinzel font-bold text-[8px] tracking-[0.35em]">{card.name}</p>
                       </>
                     ) : null}
                   </div>

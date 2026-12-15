@@ -19,6 +19,8 @@ interface TarotLibraryProps {
   onStartReading?: () => void;
   /** 取得目前套用牌組的單張牌圖片 URL（讓圖書館同步顯示已購花樣牌面） */
   getCardImageUrl?: (cardIndex: number) => string | null;
+  /** 取得依目前 5 語系翻譯後的牌卡名稱（支援繁中／簡中／英／日／韓） */
+  getLocalizedCardName?: (cardId: number, fallback: string) => string;
   /** 初始語系（zh | en） */
   language?: 'zh' | 'en';
   /** 是否允許在頁內切換中／英（獨立 /cards 頁面用） */
@@ -42,6 +44,7 @@ const TarotLibrary: React.FC<TarotLibraryProps> = ({
   onClose,
   onStartReading,
   getCardImageUrl,
+  getLocalizedCardName,
   language = 'zh',
   showLangToggle = false,
   initialCardId = null,
@@ -66,6 +69,13 @@ const TarotLibrary: React.FC<TarotLibraryProps> = ({
   }, [selectedId]);
 
   const isZh = lang === 'zh';
+
+  const resolveCardTitle = (card: { id: number; name: string; nameZh: string }) => {
+    if (getLocalizedCardName) {
+      return getLocalizedCardName(card.id, isZh ? card.nameZh : card.name);
+    }
+    return isZh ? card.nameZh : card.name;
+  };
 
   const selectedCard = selectedId !== null ? MAJOR_ARCANA[selectedId] : null;
   const selectedEntry: MajorArcanaEntry | null =
@@ -206,14 +216,14 @@ const TarotLibrary: React.FC<TarotLibraryProps> = ({
                 onClick={handlePrevCard}
                 className="px-3.5 py-1.5 rounded-full bg-gray-900 border border-gray-700 hover:border-[#d4af37]/60 text-gray-200 text-xs sm:text-sm transition-colors"
               >
-                ← {isZh ? MAJOR_ARCANA[selectedId === 0 ? 21 : selectedId! - 1].nameZh : MAJOR_ARCANA[selectedId === 0 ? 21 : selectedId! - 1].name}
+                ← {resolveCardTitle(MAJOR_ARCANA[selectedId === 0 ? 21 : selectedId! - 1])}
               </button>
               <button
                 type="button"
                 onClick={handleNextCard}
                 className="px-3.5 py-1.5 rounded-full bg-gray-900 border border-gray-700 hover:border-[#d4af37]/60 text-gray-200 text-xs sm:text-sm transition-colors"
               >
-                {isZh ? MAJOR_ARCANA[selectedId === 21 ? 0 : selectedId! + 1].nameZh : MAJOR_ARCANA[selectedId === 21 ? 0 : selectedId! + 1].name} →
+                {resolveCardTitle(MAJOR_ARCANA[selectedId === 21 ? 0 : selectedId! + 1])} →
               </button>
             </div>
           </div>
@@ -300,11 +310,13 @@ const TarotLibrary: React.FC<TarotLibraryProps> = ({
                   Major Arcana · No.{String(selectedCard.id).padStart(2, '0')} · {selectedEntry.roman}
                 </p>
                 <h2 className="font-cinzel text-3xl sm:text-4xl font-black text-[#f3e5ab]">
-                  {isZh ? selectedCard.nameZh : selectedCard.name}
+                  {resolveCardTitle(selectedCard)}
                 </h2>
-                <p className="font-cinzel text-[#d4af37]/65 text-sm tracking-[0.2em] uppercase mt-1">
-                  {isZh ? selectedCard.name : selectedCard.nameZh}
-                </p>
+                {resolveCardTitle(selectedCard).trim().toLowerCase() !== selectedCard.name.trim().toLowerCase() && (
+                  <p className="font-cinzel text-[#d4af37]/65 text-sm tracking-[0.2em] uppercase mt-1">
+                    {selectedCard.name}
+                  </p>
+                )}
                 <p className="text-amber-200/85 font-lora italic text-base sm:text-lg mt-3">
                   「{selectedContent.subtitle}」
                 </p>
@@ -577,11 +589,13 @@ const TarotLibrary: React.FC<TarotLibraryProps> = ({
                     <div className="p-3 flex-1 flex flex-col justify-between">
                       <div>
                         <p className="font-cinzel text-[#f3e5ab] font-bold text-sm truncate">
-                          {isZh ? card.nameZh : card.name}
+                          {resolveCardTitle(card)}
                         </p>
-                        <p className="text-[#d4af37]/55 font-cinzel text-[10px] tracking-wider uppercase truncate">
-                          {isZh ? card.name : card.nameZh}
-                        </p>
+                        {resolveCardTitle(card).trim().toLowerCase() !== card.name.trim().toLowerCase() && (
+                          <p className="text-[#d4af37]/55 font-cinzel text-[10px] tracking-wider uppercase truncate">
+                            {card.name}
+                          </p>
+                        )}
                       </div>
                       <p className="text-gray-400 text-[11px] line-clamp-2 mt-2 leading-snug">
                         {content.keywordsUpright.slice(0, 3).join(' · ')}
