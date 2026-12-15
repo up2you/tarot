@@ -33,6 +33,13 @@ CREATE INDEX IF NOT EXISTS idx_reading_logs_created_at ON public.reading_logs(cr
 CREATE INDEX IF NOT EXISTS idx_reading_logs_spread_type ON public.reading_logs(spread_type);
 CREATE INDEX IF NOT EXISTS idx_reading_logs_user_id ON public.reading_logs(user_id);
 
+-- 確保 daily_analytics 開啟 RLS（管理員可讀寫，一般訪客透過 SECURITY DEFINER RPC 安全寫入）
+ALTER TABLE public.daily_analytics ENABLE ROW LEVEL SECURITY;
+
+-- 確保 payment_records 具備 store_environment 欄位（相容尚未執行雙商店 P0 腳本的環境）
+ALTER TABLE public.payment_records
+    ADD COLUMN IF NOT EXISTS store_environment VARCHAR(32) DEFAULT 'PRODUCTION';
+
 -- 2. 修復 reading_logs.user_id 錯誤外鍵（移除誤指向 user_profiles(id) 的 constraint）
 ALTER TABLE public.reading_logs
     DROP CONSTRAINT IF EXISTS reading_logs_user_id_fkey;
