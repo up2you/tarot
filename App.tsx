@@ -109,16 +109,10 @@ const App: React.FC = () => {
     return Array.isArray(s?.messages) ? s.messages as ChatMessage[] : [];
   });
   const [isTyping, setIsTyping] = useState(false);
-  const [userInput, setUserInput] = useState('');
   const [selectedSpreadId, setSelectedSpreadId] = useState<string | null>(() => {
     const s = loadSession();
     return typeof s?.selectedSpreadId === 'string' ? s.selectedSpreadId as string : 'three_card';
   });
-  const [followUpCount, setFollowUpCount] = useState(() => {
-    const s = loadSession();
-    return typeof s?.followUpCount === 'number' ? s.followUpCount as number : 0;
-  }); // 追問次數計數器
-  const MAX_FREE_FOLLOWUPS = 0; // 免費用戶不開放追問功能
   const [showUpgradeModal, setShowUpgradeModal] = useState(false); // 升級 VIP 彈窗
   const [currentPage, setCurrentPage] = useState<'main' | 'profile' | 'cardStyles' | 'pricing' | 'library'>('main'); // 🆕 當前頁面
   const [previousPage, setPreviousPage] = useState<'main' | 'profile'>('main'); // 🆕 記錄上一層頁面
@@ -258,14 +252,13 @@ const App: React.FC = () => {
         isFlipped,
         messages,
         selectedSpreadId,
-        followUpCount,
         savedAt: Date.now(),
       };
       sessionStorage.setItem(SESSION_KEY, JSON.stringify(snapshot));
     } catch (e) {
       console.warn('[Session] 保存解讀會話失敗:', e);
     }
-  }, [currentUser, appState, question, spread, isFlipped, messages, selectedSpreadId, followUpCount, SESSION_KEY]);
+  }, [currentUser, appState, question, spread, isFlipped, messages, selectedSpreadId, SESSION_KEY]);
 
   // ⚡ 頁面離開前最後一次保存（切分頁/關閉前；未登入或登出中嚴禁回寫！）
   useEffect(() => {
@@ -281,7 +274,6 @@ const App: React.FC = () => {
           isFlipped,
           messages,
           selectedSpreadId,
-          followUpCount,
           savedAt: Date.now(),
         };
         sessionStorage.setItem(SESSION_KEY, JSON.stringify(snapshot));
@@ -299,14 +291,13 @@ const App: React.FC = () => {
       document.removeEventListener('visibilitychange', saveNow);
     };
     // 依賴：每次 state 更新都重新註冊以取得最新閉包
-  }, [currentUser, appState, question, spread, isFlipped, messages, selectedSpreadId, followUpCount]);
+  }, [currentUser, appState, question, spread, isFlipped, messages, selectedSpreadId]);
 
-  // ⚡ 恢復：若從 sessionStorage 恢復了解讀，重建 aiChat（讓追問可繼續）
+  // ⚡ 恢復：若從 sessionStorage 恢復了中斷的洗牌／發牌動畫，直接顯示結果
   useEffect(() => {
     const s = loadSession();
     if (!s) return;
     const hasMessages = Array.isArray(s.messages) && s.messages.length > 0;
-    const isInReading = s.appState === AppState.READING || s.appState === AppState.INTERACTIVE;
 
     // 動畫中斷（洗牌/發牌途中離開）：歸一到「解讀完成」狀態，直接顯示結果
     if ((s.appState === AppState.SHUFFLING || s.appState === AppState.SPREADING) && hasMessages) {
@@ -314,20 +305,6 @@ const App: React.FC = () => {
       // 確保牌全翻開
       if (Array.isArray(s.spread) && s.spread.length > 0) {
         setIsFlipped(s.spread.map(() => true));
-      }
-    }
-
-    if (hasMessages && isInReading && !aiChat) {
-      // 重建 DeepSeekChat（透過安全代理，正確將 'model' 角色對應為 'assistant'）
-      try {
-        const restoredHistory = (s.messages as ChatMessage[]).map(m => ({
-          role: (m.role === 'model' ? 'assistant' : 'user') as 'user' | 'assistant',
-          content: m.text,
-        }));
-        const chat = new DeepSeekChat('', restoredHistory);
-        setAiChat(chat);
-      } catch (e) {
-        console.warn('[Session] 重建 AI 會話失敗（僅顯示解讀）:', e);
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -857,9 +834,7 @@ const App: React.FC = () => {
     setIsFlipped([]);
     setAiChat(null);
     setMessages([]);
-    setUserInput('');
     setSelectedSpreadId('three_card'); // 重置為預設牌陣(時間之流)
-    setFollowUpCount(0); // 重置追問次數
     setIsTypewriter(false); // 重置打字機狀態
     skipTypewriterRef.current = false;
     if (shuffleTimerRef.current) {
@@ -1012,47 +987,6 @@ const App: React.FC = () => {
     } catch (err) {
       console.warn('Quote copy failed:', err);
       toast.error(t('main.copy_failed'));
-    }
-  };
-
-  const handleSendMessage = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!userInput.trim() || !aiChat || isTyping) return;
-
-    // 檢查追問次數限制 (非 VIP 用戶)
-    if (!currentUser?.isVip && followUpCount >= MAX_FREE_FOLLOWUPS) {
-      toast.info(t('main.followup_limit_reached'));
-      return;
-    }
-
-    const userText = userInput.trim();
-    setUserInput('');
-    setMessages(prev => [...prev, { role: 'user', text: userText }, { role: 'model', text: '' }]);
-    setIsTyping(true);
-    try {
-      // 使用串流回應
-      await aiChat.sendMessageStream(
-        { message: userText },
-        (chunk, accumulated) => {
-          setMessages(prev => {
-            const updated = [...prev];
-            updated[updated.length - 1] = { role: 'model', text: accumulated };
-            return updated;
-          });
-          // 自動滾動到底部
-          setTimeout(() => chatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }), 50);
-        }
-      );
-      setFollowUpCount(prev => prev + 1); // 增加追問次數
-    } catch (error) {
-      setMessages(prev => {
-        const updated = [...prev];
-        updated[updated.length - 1] = { role: 'model', text: t('main.copy_failed') };
-        return updated;
-      });
-    } finally {
-      setIsTyping(false);
-      setTimeout(() => chatEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 100);
     }
   };
 
@@ -1872,64 +1806,15 @@ const App: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="mt-20 pt-16 border-t border-[#d4af37]/20 flex flex-col gap-10">
-                  {/* 追問次數顯示 */}
-                  {!currentUser?.isVip && (
-                    <div className="text-center">
-                      <div className="inline-block px-6 py-3 rounded-full border border-yellow-500/30 bg-yellow-500/5">
-                        <p className="text-yellow-500/80 font-cinzel text-sm tracking-widest">
-                          {i18n.language === 'zh-TW' || i18n.language === 'zh-CN' ? (
-                            <>
-                              🔒 想要深度追問請
-                              <span className="underline cursor-pointer hover:text-yellow-500" onClick={() => setShowUpgradeModal(true)}>
-                                {t('settings.upgrade_vip')}
-                              </span>
-                            </>
-                          ) : (
-                            <span className="cursor-pointer hover:text-yellow-500" onClick={() => setShowUpgradeModal(true)}>
-                              {t('main.upgrade_to_followup')}
-                            </span>
-                          )}
-                        </p>
-                      </div>
-                    </div>
-                  )}
-                  {currentUser?.isVip && (
-                    <div className="text-center">
-                      <p className="text-[#d4af37]/40 font-cinzel text-sm tracking-widest">
-                        {t('main.vip_unlimited_followup')}
-                      </p>
-                    </div>
-                  )}
-
-                  <form onSubmit={handleSendMessage} className="flex flex-col md:flex-row gap-3 md:gap-6 items-stretch md:items-center">
-                    <div className="flex-1 bg-black/40 border border-[#d4af37]/30 rounded-full px-6 md:px-10 py-3 md:py-6">
-                      <input
-                        type="text"
-                        value={userInput}
-                        onChange={(e) => setUserInput(e.target.value)}
-                        placeholder={t('main.followup_placeholder')}
-                        className="w-full bg-transparent text-[#d4af37] outline-none text-base md:text-xl font-lora italic placeholder-[#d4af37]/30"
-                        disabled={!currentUser?.isVip && followUpCount >= MAX_FREE_FOLLOWUPS}
-                      />
-                    </div>
-                    <button
-                      type="submit"
-                      disabled={isTyping || !userInput.trim() || (!currentUser?.isVip && followUpCount >= MAX_FREE_FOLLOWUPS)}
-                      className="gold-button px-8 md:px-12 py-3 md:py-6 rounded-full text-base md:text-xl font-black tracking-widest text-black transition-all hover:scale-105 active:scale-95 disabled:opacity-30 self-center"
-                    >
-                      {t('main.followup_submit')}
-                    </button>
-                  </form>
-
+                <div className="mt-16 pt-12 border-t border-[#d4af37]/20 flex flex-col gap-6">
                   <div className="text-center">
                     <button
                       onClick={handleResetCeremony}
-                      className="inline-block py-3 md:py-6 px-6 md:px-16 rounded-full border border-[#d4af37]/20 text-[#d4af37]/60 font-cinzel text-xs md:text-lg tracking-[0.1em] md:tracking-[0.3em] uppercase hover:bg-[#d4af37]/10 hover:text-[#d4af37] transition-all active:scale-95 whitespace-nowrap"
+                      className="inline-block py-3 md:py-5 px-6 md:px-14 rounded-full border border-[#d4af37]/30 text-[#d4af37]/80 font-cinzel text-xs md:text-lg tracking-[0.1em] md:tracking-[0.25em] uppercase hover:bg-[#d4af37]/10 hover:text-[#d4af37] transition-all active:scale-95 whitespace-nowrap"
                     >
                       {t('main.end_reading')}
                     </button>
-                    <p className="mt-4 text-[#d4af37]/20 font-lora italic text-xs tracking-widest">
+                    <p className="mt-4 text-[#d4af37]/30 font-lora italic text-xs tracking-widest">
                       {t('main.end_reading_hint')}
                     </p>
                   </div>

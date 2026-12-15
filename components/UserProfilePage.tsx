@@ -543,11 +543,6 @@ const UserProfilePage: React.FC<UserProfilePageProps> = ({ onClose, onNavigate }
                                                     }`}>
                                                     {reading.interpretation_type === 'ai' ? t('profile_page.ai_reading') : t('profile_page.oracle_reading')}
                                                 </span>
-                                                {reading.followup_count > 0 && (
-                                                    <p className="text-amber-400 text-xs mt-1">
-                                                        {t('profile_page.followup_count', { count: reading.followup_count })}
-                                                    </p>
-                                                )}
                                             </div>
                                         </div>
                                     </div>

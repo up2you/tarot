@@ -386,31 +386,40 @@ const PricingPage: React.FC<PricingPageProps> = ({ onPurchase, onClose }) => {
                                         )}
                                     </div>
 
-                                    {/* 特點列表 */}
+                                    {/* 特點列表（已移除無限次追問，聚焦塔羅核心體驗） */}
                                     <ul className="space-y-3 mb-6">
-                                        <li className="flex items-center text-gray-300">
+                                        <li className="flex items-center text-gray-300 text-sm">
                                             <span className="text-green-400 mr-2">✓</span>
                                             {t('pricing.feature_ai')}
                                         </li>
-                                        <li className="flex items-center text-gray-300">
+                                        <li className="flex items-center text-gray-300 text-sm">
                                             <span className="text-green-400 mr-2">✓</span>
                                             {t('pricing.feature_spreads')}
                                         </li>
-                                        {(plan.subscription_months || 0) >= 1 && (
-                                            <li className="flex items-center text-gray-300">
+                                        {plan.credits_amount ? (
+                                            <li className="flex items-center text-gray-300 text-sm">
                                                 <span className="text-green-400 mr-2">✓</span>
-                                                {t('pricing.feature_followup')}
+                                                {t('pricing.feature_no_expiry', {
+                                                    defaultValue: isChinese ? '點數永不過期・免綁月費' : 'Credits never expire · No subscription',
+                                                })}
+                                            </li>
+                                        ) : (
+                                            <li className="flex items-center text-gray-300 text-sm">
+                                                <span className="text-green-400 mr-2">✓</span>
+                                                {t('pricing.feature_vip_experience', {
+                                                    defaultValue: isChinese ? '純淨無干擾占卜儀式體驗' : 'Distraction-free ritual experience',
+                                                })}
                                             </li>
                                         )}
                                         {plan.plan_type === 'lifetime' && (
-                                            <li className="flex items-center text-amber-400">
+                                            <li className="flex items-center text-amber-400 text-sm">
                                                 <span className="mr-2">👑</span>
                                                 {t('pricing.feature_upgrade')}
                                             </li>
                                         )}
                                     </ul>
 
-                                    {/* 購買按鈕 */}
+                                    {/* 購買按鈕（終身買斷不顯示「立即訂閱」，避免誤導） */}
                                     <button
                                         onClick={() => handlePurchase(plan.plan_type)}
                                         className={`w-full py-3 rounded-xl font-bold transition-all ${plan.is_popular
@@ -418,7 +427,11 @@ const PricingPage: React.FC<PricingPageProps> = ({ onPurchase, onClose }) => {
                                             : 'bg-gray-700 text-white hover:bg-gray-600'
                                             }`}
                                     >
-                                        {plan.credits_amount ? t('pricing.buy_credits') : t('pricing.subscribe')}
+                                        {plan.credits_amount
+                                            ? t('pricing.buy_credits')
+                                            : plan.plan_type === 'lifetime'
+                                                ? t('pricing.buy_lifetime', { defaultValue: isChinese ? '一次買斷・永久解鎖' : 'Unlock Forever' })
+                                                : t('pricing.subscribe')}
                                     </button>
                                 </div>
                             );
