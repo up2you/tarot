@@ -3,9 +3,41 @@
  * 從 App.tsx 拆出：根據使用者問題推測神諭場景、映射牌位名稱到標準 key
  * 純函數，無 React 依賴
  */
-  // 🆕 根據問題推測場景（完整覆蓋 50+ scenario_key，支援中英雙語關鍵字）
+// 簡體中文常用關鍵字轉繁體（確保 zh-CN 與 zh-TW 共用完整 70+ 場景偵測規則）
+const SIMPLIFIED_TO_TRADITIONAL: Record<string, string> = {
+  '业': '業', '财': '財', '运': '運', '规': '規', '划': '劃', '恋': '戀', '爱': '愛',
+  '复': '復', '离': '離', '职': '職', '转': '轉', '创': '創', '试': '試', '资': '資',
+  '买': '買', '卖': '賣', '贷': '貸', '债': '債', '储': '儲', '账': '帳', '学': '學',
+  '证': '證', '体': '體', '医': '醫', '术': '術', '怀': '懷', '产': '產', '亲': '親',
+  '邻': '鄰', '竞': '競', '争': '爭', '决': '決', '择': '擇', '联': '聯', '礼': '禮',
+  '飞': '飛', '车': '車', '签': '簽', '约': '約', '赔': '賠', '亏': '虧', '赚': '賺',
+  '赢': '贏', '输': '輸', '赌': '賭', '乐': '樂', '渔': '漁', '农': '農', '种': '種',
+  '丰': '豐', '灵': '靈', '风': '風', '势': '勢', '内': '內', '课': '課', '题': '題',
+  '长': '長', '问': '問', '关': '關', '系': '係', '状': '狀', '况': '況', '趋': '趨',
+  '议': '議', '给': '給', '对': '對', '这': '這', '该': '該', '么': '麼', '吗': '嗎',
+  '会': '會', '来': '來', '现': '現', '过': '過', '时': '時', '间': '間', '机': '機',
+  '点': '點', '头': '頭', '发': '發', '进': '進', '迁': '遷', '晋': '晉', '伙': '夥',
+  '冲': '衝', '标': '標', '节': '節', '气': '氣', '绪': '緒', '压': '壓', '虑': '慮',
+  '郁': '鬱', '忧': '憂', '紧': '緊', '张': '張', '愈': '癒', '检': '檢', '结': '結',
+  '妇': '婦', '暧': '曖', '轨': '軌', '单': '單', '缘': '緣', '寻': '尋', '丢': '丟',
+  '猫': '貓', '宠': '寵', '银': '銀', '钱': '錢', '经': '經', '营': '營', '绩': '績',
+  '订': '訂', '遗': '遺', '继': '繼', '横': '橫', '损': '損', '师': '師', '诉': '訴',
+  '讼': '訟', '纠': '糾', '纷': '紛', '偿': '償', '调': '調', '祸': '禍', '绿': '綠',
+  '国': '國', '读': '讀', '书': '書', '执': '執', '论': '論', '报': '報', '赛': '賽',
+  '录': '錄', '愿': '願', '补': '補', '习': '習', '毕': '畢', '专': '專', '台': '颱',
+  '预': '預', '计': '計', '项': '項', '销': '銷', '售': '售', '户': '戶', '顾': '顧',
+  '老': '老', '板': '闆', '辈': '輩', '评': '評', '价': '價', '敌': '敵', '胜': '勝',
+  '优': '優', '稳': '穩', '顺': '順', '畅': '暢', '选': '選', '险': '險', '当': '當',
+  '应': '應', '征': '徵', '开': '開', '适': '適', '东': '東', '迈': '邁',
+};
+
+const normalizeChinese = (text: string): string =>
+  Array.from(text).map(ch => SIMPLIFIED_TO_TRADITIONAL[ch] || ch).join('');
+
+// 🆕 根據問題推測場景（完整覆蓋 70+ scenario_key，支援繁中／簡中／英／日／韓五語關鍵字）
 export const detectScenario = (q: string): string => {
-    const lower = q.toLowerCase();
+    const rawLower = q.toLowerCase();
+    const lower = normalizeChinese(rawLower);
 
     // ==================== 🌐 英文 / 日文 / 韓文多語關鍵字偵測（全部對應資料庫真實 70 個 scenario_key）====================
     // English
@@ -28,7 +60,8 @@ export const detectScenario = (q: string): string => {
     if (lower.includes('debt')) return 'money_debt';
     if (lower.includes('house') || lower.includes('property') || lower.includes('real estate')) return 'money_property';
     if (lower.includes('rent') || lower.includes('apartment')) return 'house_rent';
-    if (lower.includes('money') || lower.includes('finance') || lower.includes('wealth') || lower.includes('fortune')) return 'money_fortune';
+    if (lower.includes('money') || lower.includes('finance') || lower.includes('financial') || lower.includes('wealth') || lower.includes('fortune')) return 'money_fortune';
+    if (lower.includes('inner growth') || lower.includes('know myself') || lower.includes('self-discovery') || lower.includes('spiritual')) return 'general_spiritual';
     if (lower.includes('family') || lower.includes('parent') || lower.includes('brother') || lower.includes('sister')) return 'relation_family';
     if (lower.includes('friend')) return 'relation_friend';
     if (lower.includes('colleague') || lower.includes('coworker')) return 'relation_colleague';
@@ -51,23 +84,25 @@ export const detectScenario = (q: string): string => {
     if (lower.includes('試験') || lower.includes('受験') || lower.includes('勉強')) return 'study_exam';
     if (lower.includes('家族') || lower.includes('親')) return 'relation_family';
     if (lower.includes('友達') || lower.includes('友人')) return 'relation_friend';
-    if (lower.includes('健康') || lower.includes('体調')) return 'health_body';
+    if (rawLower.includes('自分をもっと知り') || rawLower.includes('内面の課題') || rawLower.includes('自己理解')) return 'general_spiritual';
+    if (rawLower.includes('健康') || rawLower.includes('体調')) return 'health_body';
 
     // 한국어 (ko)
-    if (lower.includes('결혼') || lower.includes('부부')) return 'love_marriage';
-    if (lower.includes('재회') || lower.includes('전남친') || lower.includes('전여친')) return 'love_reunion';
-    if (lower.includes('짝사랑') || lower.includes('썸')) return 'love_crush';
-    if (lower.includes('연애') || lower.includes('사랑') || lower.includes('속마음') || lower.includes('남친') || lower.includes('여친')) return 'love_feelings';
-    if (lower.includes('이직')) return 'career_change';
-    if (lower.includes('면접')) return 'career_interview';
-    if (lower.includes('취업') || lower.includes('구직')) return 'career_seeking';
-    if (lower.includes('직장') || lower.includes('회사') || lower.includes('커리어')) return 'career_current';
-    if (lower.includes('투자') || lower.includes('주식')) return 'money_invest';
-    if (lower.includes('재물') || lower.includes('금전') || lower.includes('돈')) return 'money_fortune';
-    if (lower.includes('시험') || lower.includes('학업') || lower.includes('공부')) return 'study_exam';
-    if (lower.includes('가족') || lower.includes('부모')) return 'relation_family';
-    if (lower.includes('친구')) return 'relation_friend';
-    if (lower.includes('건강')) return 'health_body';
+    if (rawLower.includes('결혼') || rawLower.includes('부부')) return 'love_marriage';
+    if (rawLower.includes('재회') || rawLower.includes('전남친') || rawLower.includes('전여친')) return 'love_reunion';
+    if (rawLower.includes('짝사랑') || rawLower.includes('썸')) return 'love_crush';
+    if (rawLower.includes('연애') || rawLower.includes('사랑') || rawLower.includes('속마음') || rawLower.includes('남친') || rawLower.includes('여친')) return 'love_feelings';
+    if (rawLower.includes('이직')) return 'career_change';
+    if (rawLower.includes('면접')) return 'career_interview';
+    if (rawLower.includes('취업') || rawLower.includes('구직')) return 'career_seeking';
+    if (rawLower.includes('직장') || rawLower.includes('회사') || rawLower.includes('커리어')) return 'career_current';
+    if (rawLower.includes('투자') || rawLower.includes('주식')) return 'money_invest';
+    if (rawLower.includes('재물') || rawLower.includes('금전') || rawLower.includes('돈')) return 'money_fortune';
+    if (rawLower.includes('시험') || rawLower.includes('학업') || rawLower.includes('공부')) return 'study_exam';
+    if (rawLower.includes('가족') || rawLower.includes('부모')) return 'relation_family';
+    if (rawLower.includes('친구')) return 'relation_friend';
+    if (rawLower.includes('건강')) return 'health_body';
+    if (rawLower.includes('나 자신을') || rawLower.includes('내면의 과제') || rawLower.includes('자기 탐색')) return 'general_spiritual';
 
     // ==================== 🌾 豐收/農業/漁牧相關（優先判斷）====================
     if (lower.includes('農') || lower.includes('種植') || lower.includes('收成') ||
@@ -146,10 +181,10 @@ export const detectScenario = (q: string): string => {
       return 'health_body';
     }
 
-    // ==================== 🧭 方位/迷路相關（高優先級）====================
-    if (lower.includes('方位') || lower.includes('方向') || lower.includes('迷路') ||
-      lower.includes('迷失') || lower.includes('往哪') || lower.includes('向哪') ||
-      lower.includes('東西南北') ||
+    // ==================== 🧭 方位/迷路相關（僅限地理方位／迷路，避免誤攔截「成長方向」「職涯方向」）====================
+    if (lower.includes('方位') || lower.includes('迷路') ||
+      lower.includes('迷失方向') || lower.includes('往哪') || lower.includes('向哪') ||
+      lower.includes('東西南北') || lower.includes('哪個方向') ||
       (lower.includes('該往') && (lower.includes('走') || lower.includes('去')))) {
       return 'general_direction';
     }
@@ -164,10 +199,11 @@ export const detectScenario = (q: string): string => {
       return 'general_legal';
     }
 
-    // ==================== 🔮 靈性/風水相關（高優先級）====================
+    // ==================== 🔮 靈性/自我探索/風水相關（高優先級）====================
     if (lower.includes('靈性') || lower.includes('風水') || lower.includes('修行') ||
       lower.includes('心靈') || lower.includes('能量') || lower.includes('冥想') ||
-      lower.includes('方位') || lower.includes('格局') || lower.includes('煞氣') ||
+      lower.includes('內在') || lower.includes('了解自己') || lower.includes('自我探索') ||
+      lower.includes('人生課題') || lower.includes('格局') || lower.includes('煞氣') ||
       (lower.includes('運勢') && (lower.includes('原因') || lower.includes('為什麼') || lower.includes('什麼原因')))) {
       return 'general_spiritual';
     }
@@ -235,8 +271,9 @@ export const detectScenario = (q: string): string => {
       return 'money_salary';
     }
     if (lower.includes('理財') || lower.includes('財務規劃') || lower.includes('財務管理') ||
-      lower.includes('預算') || lower.includes('如何規劃') || lower.includes('理財計劃') ||
-      (lower.includes('儲蓄') && (lower.includes('規劃') || lower.includes('計劃')))) {
+      lower.includes('預算') || lower.includes('理財計劃') ||
+      ((lower.includes('儲蓄') || lower.includes('財務') || lower.includes('金錢') || lower.includes('資金')) &&
+        (lower.includes('規劃') || lower.includes('計劃')))) {
       return 'money_plan';
     }
     if (lower.includes('財運') || lower.includes('財富') || lower.includes('金錢運') ||
@@ -451,6 +488,7 @@ export const detectScenario = (q: string): string => {
 
     // ==================== 💼 工作事業相關 ====================
     if (lower.includes('工作') || lower.includes('事業') || lower.includes('職場') ||
+      lower.includes('職涯') || lower.includes('職業') || lower.includes('行業') ||
       lower.includes('公司') || lower.includes('上班') || lower.includes('升遷') ||
       lower.includes('離職') || lower.includes('面試') || lower.includes('求職') ||
       lower.includes('創業') || lower.includes('退休') || lower.includes('開店') ||
