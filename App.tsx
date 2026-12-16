@@ -5,7 +5,7 @@ import { MAJOR_ARCANA, SPREADS, CARD_BACK_IMAGE } from './constants';
 import TarotCard from './components/TarotCard';
 import AuthPage from './components/AuthPage';
 import { supabase } from './services/supabaseClient';
-import { getSupabaseUser, getSupabaseUserProfile, onSupabaseAuthStateChange, supabaseSignOut } from './services/supabaseAuthService';
+import { getSupabaseUser, ensureSupabaseUserProfile, onSupabaseAuthStateChange, supabaseSignOut } from './services/supabaseAuthService';
 import { getSettings, isAdminEmail } from './services/settingsService';
 import { getActiveAnnouncements, Announcement } from './services/announcementService';
 import { initIAP, logoutIAP } from './services/iapService';
@@ -422,8 +422,8 @@ const App: React.FC = () => {
     const { data: { subscription } } = onSupabaseAuthStateChange(async (authUser) => {
       if (authUser) {
         isLoggingOutRef.current = false;
-        // 用戶已登入（包括 OAuth callback 返回）
-        const profile = await getSupabaseUserProfile(authUser.id);
+        // 用戶已登入（包括 OAuth callback 返回）；若 user_profiles 缺失則自動補建
+        const profile = await ensureSupabaseUserProfile(authUser);
 
         // 🚫 帳號停權檢查：後台停用的帳號立刻強制登出並提示
         if (profile && profile.is_active === false) {
@@ -433,10 +433,13 @@ const App: React.FC = () => {
           return;
         }
 
+        const vipExpires = profile?.subscription_expires_at || profile?.vip_expires_at;
+        const isNotExpired = !vipExpires || new Date(vipExpires) > new Date();
         const isActiveVip = Boolean(
-          profile?.subscription_type &&
-          ['monthly', 'yearly', 'lifetime'].includes(profile.subscription_type) &&
-          (!profile.subscription_expires_at || new Date(profile.subscription_expires_at) > new Date())
+          isNotExpired && (
+            (profile?.subscription_type && ['monthly', 'yearly', 'lifetime'].includes(profile.subscription_type)) ||
+            profile?.is_vip
+          )
         );
 
         const appUser: User = {
@@ -499,7 +502,7 @@ const App: React.FC = () => {
       const supabaseUser = await getSupabaseUser();
       if (!supabaseUser) return;
 
-      const profile = await getSupabaseUserProfile(supabaseUser.id);
+      const profile = await ensureSupabaseUserProfile(supabaseUser);
 
       // 🚫 帳號停權檢查
       if (profile && profile.is_active === false) {
@@ -510,10 +513,13 @@ const App: React.FC = () => {
         return;
       }
 
+      const vipExpires = profile?.subscription_expires_at || profile?.vip_expires_at;
+      const isNotExpired = !vipExpires || new Date(vipExpires) > new Date();
       const isActiveVip = Boolean(
-        profile?.subscription_type &&
-        ['monthly', 'yearly', 'lifetime'].includes(profile.subscription_type) &&
-        (!profile.subscription_expires_at || new Date(profile.subscription_expires_at) > new Date())
+        isNotExpired && (
+          (profile?.subscription_type && ['monthly', 'yearly', 'lifetime'].includes(profile.subscription_type)) ||
+          profile?.is_vip
+        )
       );
 
       // 轉換為 App 的 User 類型

@@ -16,10 +16,13 @@ export interface AuthUser {
 }
 
 export interface SupabaseUserProfile {
+    id?: string;
     user_id: string;
     email: string;
     display_name: string | null;
     avatar_url: string | null;
+    is_vip?: boolean;
+    vip_expires_at?: string | null;
     subscription_type: string;
     subscription_expires_at: string | null;
     credits_balance: number;
@@ -64,14 +67,14 @@ export const getSupabaseUser = async (): Promise<AuthUser | null> => {
 };
 
 /**
- * 取得用戶 Profile
+ * 取得用戶 Profile（同時相容 id 與 user_id 欄位）
  */
 export const getSupabaseUserProfile = async (userId: string): Promise<SupabaseUserProfile | null> => {
     try {
         const { data, error } = await supabase
             .from('user_profiles')
             .select('*')
-            .eq('user_id', userId)
+            .or(`id.eq.${userId},user_id.eq.${userId}`)
             .maybeSingle();
 
         if (error) {
@@ -82,6 +85,19 @@ export const getSupabaseUserProfile = async (userId: string): Promise<SupabaseUs
     } catch (err) {
         return null;
     }
+};
+
+/**
+ * 確保已登入用戶在 user_profiles 必有資料列（修復 Google OAuth / Magic Link 登入漏建會員資料的問題）
+ */
+export const ensureSupabaseUserProfile = async (authUser: AuthUser): Promise<SupabaseUserProfile | null> => {
+    const existing = await getSupabaseUserProfile(authUser.id);
+    if (existing) {
+        return existing;
+    }
+
+    await createSupabaseUserProfile(authUser.id, authUser.email);
+    return await getSupabaseUserProfile(authUser.id);
 };
 
 /**
@@ -154,23 +170,32 @@ export const supabaseSignUp = async (
 };
 
 /**
- * 創建用戶 Profile
+ * 創建用戶 Profile（同時寫入主鍵 id 與 user_id，避免主鍵 NOT NULL 約束或 RLS 失敗）
  */
 async function createSupabaseUserProfile(userId: string, email: string, displayName?: string): Promise<void> {
     try {
-        await supabase.from('user_profiles').upsert({
-            user_id: userId,
-            email,
-            display_name: displayName || email.split('@')[0],
-            subscription_type: 'free',
-            credits_balance: 0,
-            free_readings_used: 0,
-            total_readings: 0,
-            total_readings_count: 0, // 初始化累計占卜次數
-            active_card_style: 'classic',
-            created_at: new Date().toISOString(),
-            updated_at: new Date().toISOString(),
-        });
+        const { error } = await supabase.from('user_profiles').upsert(
+            {
+                id: userId,
+                user_id: userId,
+                email,
+                display_name: displayName || email.split('@')[0],
+                is_vip: false,
+                subscription_type: 'free',
+                credits_balance: 0,
+                free_readings_used: 0,
+                total_readings: 0,
+                total_readings_count: 0, // 初始化累計占卜次數
+                active_card_style: 'classic',
+                is_active: true,
+                created_at: new Date().toISOString(),
+                updated_at: new Date().toISOString(),
+            },
+            { onConflict: 'id', ignoreDuplicates: true }
+        );
+        if (error) {
+            console.warn('[SupabaseAuthService] createUserProfile warning:', error.message);
+        }
     } catch (err) {
         console.error('[SupabaseAuthService] createUserProfile error:', err);
     }
@@ -369,7 +394,7 @@ export const updateSupabaseUserProfile = async (
                 ...updates,
                 updated_at: new Date().toISOString(),
             })
-            .eq('user_id', userId);
+            .or(`id.eq.${userId},user_id.eq.${userId}`);
 
         if (error) {
             console.error('[SupabaseAuthService] updateUserProfile failed:', error);
