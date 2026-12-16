@@ -728,8 +728,43 @@ const App: React.FC = () => {
         }
       }
 
+      // 智慧捲動輔助：僅在使用者位於閱讀區底部附近時輕柔跟隨，避免往上回看前文時被強拉
+      const scrollIfNearBottom = () => {
+        const distanceFromBottom =
+          document.documentElement.scrollHeight - (window.scrollY + window.innerHeight);
+        if (distanceFromBottom < 280) {
+          chatEndRef.current?.scrollIntoView({ behavior: 'auto', block: 'end' });
+        }
+      };
+
+      // 依字元種類計算自然打字停頓（逐字呈現＋標點呼吸感）
+      const getCharDelay = (ch: string, backlog = 0): number => {
+        const base = backlog > 300 ? 28 : 42;
+        const jitter = (Math.random() - 0.5) * 14; // 微幅自然人為節奏起伏
+        if (ch === '\n') return Math.max(90, base + 170);
+        if ('。！？.!?：:'.includes(ch)) return Math.max(90, base + 145);
+        if ('，、,;；—…'.includes(ch)) return Math.max(60, base + 75);
+        return Math.max(20, Math.round(base + jitter));
+      };
+
+      // 一次前進 1 個可視字元，並自動連同 Markdown 語法標記一起推進，避免畫面閃出裸露的 ** 或 ###
+      const advanceOneVisibleStep = (chars: string[], cursor: number): number => {
+        let next = cursor + 1;
+        const cur = chars[cursor];
+        // 若遇到 Markdown 標題開頭 (#) 或強調符 (*) 或分隔線 (-)，連續推進語法符號直到實際文字
+        if (cur === '#' || cur === '*' || cur === '_') {
+          while (next < chars.length && (chars[next] === cur || chars[next] === ' ')) {
+            next++;
+          }
+          if (next < chars.length && chars[next] !== '\n') {
+            next++;
+          }
+        }
+        return Math.min(next, chars.length);
+      };
+
       if (useFullAiEngine) {
-        // VIP / 點數用戶：使用 AI 全程深度串流解讀
+        // VIP / 點數用戶：使用 AI 全程深度串流解讀（搭配逐字平滑打字機佇列，消除突兀塊狀跳出）
         if (currentUser?.isVip && currentUser?.supabaseId) {
           void supabase.rpc('increment_user_reading_usage', {
             p_user_id: currentUser.supabaseId,
@@ -739,14 +774,61 @@ const App: React.FC = () => {
         const chat = createTarotSession(question, spread, i18n.language);
         setAiChat(chat);
 
-        await chat.sendMessageStream(
-          { message: t('main.seeking_oracle') },
-          (chunk, accumulated) => {
-            fullText = accumulated;
-            setMessages([{ role: 'model', text: accumulated }]);
-            setTimeout(() => chatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }), 50);
+        setIsTypewriter(true);
+        skipTypewriterRef.current = false;
+
+        let targetText = '';
+        let streamDone = false;
+        let displayedCount = 0;
+
+        // 啟動背景逐字打字佇列，將 SSE 串流收到的內容以自然節奏逐字顯示
+        const drainPromise = (async () => {
+          while (!streamDone || displayedCount < Array.from(targetText).length) {
+            const targetChars = Array.from(targetText);
+            if (skipTypewriterRef.current) {
+              if (targetText) {
+                displayedCount = targetChars.length;
+                setMessages([{ role: 'model', text: targetText }]);
+              }
+              if (streamDone) break;
+              await new Promise(resolve => setTimeout(resolve, 40));
+              continue;
+            }
+
+            if (displayedCount < targetChars.length) {
+              const nextIndex = advanceOneVisibleStep(targetChars, displayedCount);
+              const lastChar = targetChars[nextIndex - 1] || '';
+              displayedCount = nextIndex;
+              setMessages([{ role: 'model', text: targetChars.slice(0, displayedCount).join('') }]);
+              if (displayedCount % 4 === 0 || lastChar === '\n') {
+                scrollIfNearBottom();
+              }
+              const backlog = targetChars.length - displayedCount;
+              await new Promise(resolve => setTimeout(resolve, getCharDelay(lastChar, backlog)));
+            } else {
+              await new Promise(resolve => setTimeout(resolve, 35));
+            }
           }
-        );
+          if (targetText) {
+            setMessages([{ role: 'model', text: targetText }]);
+          }
+          setIsTypewriter(false);
+        })();
+
+        try {
+          await chat.sendMessageStream(
+            { message: t('main.seeking_oracle') },
+            (_chunk, accumulated) => {
+              fullText = accumulated;
+              targetText = accumulated;
+            }
+          );
+        } finally {
+          streamDone = true;
+        }
+
+        await drainPromise;
+        scrollIfNearBottom();
       } else {
         // 免費用戶：使用神諭資料庫（預生成解讀）
         const spreadDef = selectedSpreadId ? Object.values(SPREADS).find(s => s.id === selectedSpreadId) : null;
@@ -787,36 +869,34 @@ const App: React.FC = () => {
         // 組合成完整解讀文字
         fullText = formatOracleReading(spread, oracleResult);
 
-        // 🆕 模擬打字機效果（動態加速：長文自動加快，總播放時間控制在 ~6 秒內；支援跳過）
+        // 🆕 自然逐字打字機效果（單字元顯現＋標點自然停頓＋不拆斷 emoji＋支援一鍵跳過）
         const typewriterEffect = async (text: string) => {
           setIsTypewriter(true);
           skipTypewriterRef.current = false;
 
-          const totalChars = text.length;
-          // 目標約 120 個 chunk：短文字維持 3 字元/次的神秘節奏，長文字自動加大 chunk
-          const chunkSize = Math.max(3, Math.ceil(totalChars / 120));
-          const chunkCount = Math.ceil(totalChars / chunkSize);
-          // 總播放時間約 6 秒，但單次間隔不低於 12ms
-          const delay = Math.max(12, Math.floor(6000 / chunkCount));
+          const chars = Array.from(text);
+          let cursor = 0;
 
-          const chunks: string[] = [];
-          for (let i = 0; i < totalChars; i += chunkSize) {
-            chunks.push(text.substring(0, i + chunkSize));
-          }
-
-          for (const chunk of chunks) {
+          while (cursor < chars.length) {
             if (skipTypewriterRef.current) break;
-            setMessages([{ role: 'model', text: chunk }]);
-            await new Promise(resolve => setTimeout(resolve, delay));
-            chatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+            const nextCursor = advanceOneVisibleStep(chars, cursor);
+            const lastChar = chars[nextCursor - 1] || '';
+            cursor = nextCursor;
+            setMessages([{ role: 'model', text: chars.slice(0, cursor).join('') }]);
+
+            if (cursor % 4 === 0 || lastChar === '\n') {
+              scrollIfNearBottom();
+            }
+            await new Promise(resolve => setTimeout(resolve, getCharDelay(lastChar)));
           }
+
           // 確保最終顯示完整文字
           setMessages([{ role: 'model', text: text }]);
           setIsTypewriter(false);
         };
 
         await typewriterEffect(fullText);
-        setTimeout(() => chatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }), 50);
+        scrollIfNearBottom();
       }
 
       // 自動儲存占卜記錄到本地
@@ -845,6 +925,7 @@ const App: React.FC = () => {
         void logReading(currentUser?.supabaseId || null, analyticsSpreadType, analyticsCategory);
       }
     } catch (error) {
+      skipTypewriterRef.current = true;
       console.error('Interpretation error:', error);
       setMessages([{ role: 'model', text: t('main.error_message') }]);
     } finally {
@@ -1815,7 +1896,10 @@ const App: React.FC = () => {
                               </div>
                             </div>
                           ) : (
-                            <div className="prose-mystic min-h-[200px]" dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(marked.parse(msg.text) as string) }} />
+                            <div
+                              className={`prose-mystic min-h-[200px] ${isTypewriter ? 'oracle-typing' : ''}`}
+                              dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(marked.parse(msg.text) as string) }}
+                            />
                           )}
                         </div>
                       );

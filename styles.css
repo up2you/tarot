@@ -456,6 +456,24 @@ body {
   /* 微調內文字級使排版更精緻 */
 }
 
+/* 神諭逐字打字機閃爍游標 */
+@keyframes oracle-cursor-blink {
+  0%, 45% { opacity: 1; }
+  55%, 100% { opacity: 0; }
+}
+
+.prose-mystic.oracle-typing > :not(ul):not(ol):last-child::after,
+.prose-mystic.oracle-typing > ul:last-child > li:last-child::after,
+.prose-mystic.oracle-typing > ol:last-child > li:last-child::after {
+  content: '▌';
+  display: inline-block;
+  margin-left: 3px;
+  color: var(--theme-gold, #d4af37);
+  text-shadow: 0 0 10px rgba(212, 175, 55, 0.7);
+  animation: oracle-cursor-blink 0.85s steps(1, end) infinite;
+  vertical-align: baseline;
+}
+
 .prose-mystic h1 {
   font-family: 'Cinzel', serif;
   color: var(--theme-gold);
