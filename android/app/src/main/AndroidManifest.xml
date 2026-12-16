@@ -22,6 +22,14 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- Deep Link：供 Supabase Google OAuth / 魔法連結驗證完成後回跳 App -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="com.aetheris.tarot" android:host="auth" />
+            </intent-filter>
+
         </activity>
 
         <provider

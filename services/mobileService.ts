@@ -75,6 +75,14 @@ export const initMobileApp = async (onBackButton?: () => boolean): Promise<void>
             }
         });
 
+        // 監聽 Deep Link 回跳（Google OAuth / 魔法連結驗證完成回到 App）
+        App.addListener('appUrlOpen', async ({ url }) => {
+            if (url && url.startsWith('com.aetheris.tarot://auth')) {
+                const { handleNativeAuthCallbackUrl } = await import('./supabaseAuthService');
+                await handleNativeAuthCallbackUrl(url);
+            }
+        });
+
     } catch (error) {
         console.warn('Mobile init error:', error);
     }

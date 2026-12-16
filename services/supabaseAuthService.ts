@@ -3,6 +3,59 @@
  */
 
 import { supabase } from './supabaseClient';
+import { isNativePlatform } from './mobileService';
+
+/**
+ * 依執行平台產生 Supabase OAuth / 信箱驗證回調網址
+ * - 原生 App (Android / iOS)：使用 Deep Link `com.aetheris.tarot://auth/...`
+ * - 網頁版：使用目前網域 `${window.location.origin}/auth/...`
+ */
+function getAuthRedirectUrl(path: '/auth/callback' | '/auth/reset-password' = '/auth/callback'): string {
+    if (isNativePlatform()) {
+        return `com.aetheris.tarot://${path.replace(/^\//, '')}`;
+    }
+    return `${window.location.origin}${path}`;
+}
+
+/**
+ * 處理原生 App 透過 Deep Link 回跳攜帶的 Supabase 認證參數（同時支援 PKCE code 與 Hash token）
+ */
+export const handleNativeAuthCallbackUrl = async (rawUrl: string): Promise<boolean> => {
+    try {
+        if (!rawUrl || !rawUrl.startsWith('com.aetheris.tarot://auth')) {
+            return false;
+        }
+        const parsed = new URL(rawUrl);
+        const code = parsed.searchParams.get('code');
+        if (code) {
+            const { error } = await supabase.auth.exchangeCodeForSession(code);
+            if (error) {
+                console.error('[SupabaseAuthService] exchangeCodeForSession failed:', error);
+                return false;
+            }
+            return true;
+        }
+
+        const hashParams = new URLSearchParams(parsed.hash.replace(/^#/, ''));
+        const accessToken = hashParams.get('access_token');
+        const refreshToken = hashParams.get('refresh_token');
+        if (accessToken && refreshToken) {
+            const { error } = await supabase.auth.setSession({
+                access_token: accessToken,
+                refresh_token: refreshToken,
+            });
+            if (error) {
+                console.error('[SupabaseAuthService] setSession from deep link failed:', error);
+                return false;
+            }
+            return true;
+        }
+        return false;
+    } catch (err) {
+        console.error('[SupabaseAuthService] handleNativeAuthCallbackUrl error:', err);
+        return false;
+    }
+};
 
 // ============================================
 // 類型定義
@@ -138,7 +191,7 @@ export const supabaseSignUp = async (
                 data: {
                     display_name: displayName,
                 },
-                emailRedirectTo: `${window.location.origin}/auth/callback`,
+                emailRedirectTo: getAuthRedirectUrl('/auth/callback'),
             },
         });
 
@@ -251,7 +304,7 @@ export const supabaseSignInWithGoogle = async (): Promise<void> => {
         await supabase.auth.signInWithOAuth({
             provider: 'google',
             options: {
-                redirectTo: `${window.location.origin}/auth/callback`,
+                redirectTo: getAuthRedirectUrl('/auth/callback'),
                 queryParams: {
                     // 每次點 Google 登入都強制顯示 Google 帳號選擇器，方便切換不同帳號
                     prompt: 'select_account',
@@ -271,7 +324,7 @@ export const supabaseSignInWithMagicLink = async (email: string): Promise<AuthRe
         const { error } = await supabase.auth.signInWithOtp({
             email,
             options: {
-                emailRedirectTo: `${window.location.origin}/auth/callback`,
+                emailRedirectTo: getAuthRedirectUrl('/auth/callback'),
             },
         });
 
@@ -390,7 +443,7 @@ export const supabaseSignOut = async (): Promise<AuthResult> => {
 export const supabaseSendPasswordReset = async (email: string): Promise<AuthResult> => {
     try {
         const { error } = await supabase.auth.resetPasswordForEmail(email, {
-            redirectTo: `${window.location.origin}/auth/reset-password`,
+            redirectTo: getAuthRedirectUrl('/auth/reset-password'),
         });
 
         if (error) {

@@ -1,0 +1,91 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_type:
+        description: '打包類型：debug（可直接安裝到手機測試）或 release（未簽章正式包）'
+        required: true
+        default: 'debug'
+        type: choice
+        options:
+          - debug
+          - release
+
+jobs:
+  build-android-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: 1. Checkout repository
+        uses: actions/checkout@v4
+
+      - name: 2. Check required GitHub Secrets
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$VITE_SUPABASE_URL" ] || [ -z "$VITE_SUPABASE_ANON_KEY" ]; then
+            echo "::error::缺少必要環境變數！請先至 GitHub Repo → Settings → Secrets and variables → Actions 新增 VITE_SUPABASE_URL 與 VITE_SUPABASE_ANON_KEY，再重新執行此工作流。"
+            exit 1
+          fi
+          echo "✅ Required Supabase secrets detected."
+
+      - name: 3. Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: 4. Setup Java 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: 5. Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: 6. Install npm dependencies
+        run: npm ci
+
+      - name: 7. Build mobile web bundle (exclude admin & SEO pages)
+        env:
+          BUILD_TARGET: mobile
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          VITE_SITE_URL: ${{ vars.VITE_SITE_URL || 'https://www.majorarcana.app' }}
+          VITE_REVENUECAT_GOOGLE_KEY: ${{ secrets.VITE_REVENUECAT_GOOGLE_KEY }}
+        run: npm run build:mobile
+
+      - name: 8. Verify zero secrets leaked into mobile bundle
+        run: |
+          if grep -rnE "SUPABASE_SERVICE_ROLE_KEY|REVENUECAT_WEBHOOK_AUTH_KEY|DEEPSEEK_API_KEY|sk-[a-zA-Z0-9]{20,}" dist/; then
+            echo "::error::Secret detected in dist/!"
+            exit 1
+          fi
+          echo "✅ Mobile bundle clean."
+
+      - name: 9. Sync Capacitor Android project
+        run: npx cap sync android
+
+      - name: 10. Build Android APK with Gradle
+        run: |
+          chmod +x android/gradlew
+          mkdir -p release-output
+          if [ "${{ inputs.build_type }}" = "release" ]; then
+            (cd android && ./gradlew assembleRelease --no-daemon)
+            cp android/app/build/outputs/apk/release/*.apk release-output/Aetheris-Tarot-release-unsigned.apk
+          else
+            (cd android && ./gradlew assembleDebug --no-daemon)
+            cp android/app/build/outputs/apk/debug/app-debug.apk release-output/Aetheris-Tarot-debug.apk
+          fi
+          ls -lh release-output/
+
+      - name: 11. Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Aetheris-Tarot-APK-${{ inputs.build_type }}
+          path: release-output/*.apk
+          retention-days: 30
