@@ -252,6 +252,10 @@ export const supabaseSignInWithGoogle = async (): Promise<void> => {
             provider: 'google',
             options: {
                 redirectTo: `${window.location.origin}/auth/callback`,
+                queryParams: {
+                    // 每次點 Google 登入都強制顯示 Google 帳號選擇器，方便切換不同帳號
+                    prompt: 'select_account',
+                },
             },
         });
     } catch (err) {
