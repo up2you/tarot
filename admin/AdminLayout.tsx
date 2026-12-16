@@ -5,6 +5,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { supabase } from '../services/supabaseClient';
+import { supabaseSignOut } from '../services/supabaseAuthService';
 import { isAdminEmail } from '../services/settingsService';
 import { useToast } from '../components/Toast';
 
@@ -73,8 +74,8 @@ const AdminLayout: React.FC<AdminLayoutProps> = ({ children, currentPage, onNavi
         if (!confirm('確定要登出嗎？')) return;
 
         try {
-            await supabase.auth.signOut();
-            window.location.href = '/';
+            await supabaseSignOut();
+            window.location.replace('/');
         } catch (error) {
             console.error('[AdminLayout] 登出失敗:', error);
             toast.error('登出失敗，請重試');

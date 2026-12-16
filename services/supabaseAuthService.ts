@@ -289,10 +289,54 @@ export const supabaseSignInWithMagicLink = async (email: string): Promise<AuthRe
 // ============================================
 
 /**
- * 登出（先通知前端停止 beforeunload 快照回寫，再徹底清除 Supabase 與所有本地會話）
+ * 同步清除所有 Supabase 與 App 本機登入憑證（確保按完登出 1ms 內按 Ctrl+F5 也不會復活）
+ */
+function purgeAllLocalAuthStorage(): string | null {
+    let accessToken: string | null = null;
+    try {
+        // 先撈出目前 access_token，供背景 keepalive 呼叫伺服器端撤銷
+        const raw = localStorage.getItem('supabase.auth.token');
+        if (raw) {
+            const parsed = JSON.parse(raw);
+            accessToken = parsed?.access_token || parsed?.currentSession?.access_token || null;
+        }
+    } catch {
+        // ignore parse errors
+    }
+
+    try {
+        sessionStorage.removeItem('ethereal_user');
+        sessionStorage.removeItem('aetheris_reading_session_v1');
+        localStorage.removeItem('aetheris_guest');
+        localStorage.removeItem('supabase.auth.token');
+        localStorage.removeItem('aetheris_active_card_style');
+
+        // 清除所有可能的 Supabase 認證相關鍵值（含預設 sb-*-auth-token 與 PKCE verifier）
+        const keysToRemove: string[] = [];
+        for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i);
+            if (k && (/^supabase\.auth\./i.test(k) || /^sb-.*-auth-token/i.test(k))) {
+                keysToRemove.push(k);
+            }
+        }
+        for (const k of keysToRemove) {
+            localStorage.removeItem(k);
+        }
+    } catch {
+        // ignore storage errors
+    }
+
+    return accessToken;
+}
+
+/**
+ * 登出（0ms 同步清除所有本機憑證 → 停止本地 session 自動續期 → keepalive 背景撤銷遠端 token）
  */
 export const supabaseSignOut = async (): Promise<AuthResult> => {
-    // 1. 先通知 App 進入登出狀態，阻斷 beforeunload / pagehide 把舊解讀寫回 sessionStorage
+    // 1. 立即同步清空本機所有 token 與快取（在畫面切換與任何網路等待之前就先清乾淨）
+    const accessToken = purgeAllLocalAuthStorage();
+
+    // 2. 通知 App 進入登出狀態，阻斷 beforeunload / pagehide 把舊解讀寫回 sessionStorage
     try {
         if (typeof window !== 'undefined') {
             window.dispatchEvent(new CustomEvent('aetheris-logout'));
@@ -301,33 +345,34 @@ export const supabaseSignOut = async (): Promise<AuthResult> => {
         // ignore
     }
 
-    let signOutError: unknown = null;
+    // 3. 立即執行本地登出（停止 GoTrue 記憶體內的 autoRefreshToken 計時器，避免回寫 localStorage）
     try {
-        const { error } = await supabase.auth.signOut();
-        if (error) {
-            signOutError = error;
-            // 若遠端登出因網路或 token 過期失敗，強制執行本地登出
-            await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
-        }
-    } catch (err) {
-        signOutError = err;
-        await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
-    }
-
-    // 2. 無論遠端結果如何，一律徹底清除所有本地登入與會話快取
-    try {
-        sessionStorage.removeItem('ethereal_user');
-        sessionStorage.removeItem('aetheris_reading_session_v1');
-        localStorage.removeItem('aetheris_guest');
-        localStorage.removeItem('supabase.auth.token');
-        localStorage.removeItem('aetheris_active_card_style');
+        await supabase.auth.signOut({ scope: 'local' });
     } catch {
-        // ignore storage errors
+        // ignore
     }
 
-    if (signOutError) {
-        return { success: true, message: '已於本機強制登出' };
+    // 4. 雙重保險：再次同步清除，防止剛剛進行中的 refresh tick 回寫任何殘留 token
+    purgeAllLocalAuthStorage();
+
+    // 5. 使用 keepalive 在背景撤銷 Supabase 伺服器端 session（不阻塞頁面跳轉，頁面重整也不中斷）
+    try {
+        const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL || '').replace(/\/$/, '');
+        const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY || '';
+        if (supabaseUrl && anonKey && accessToken) {
+            void fetch(`${supabaseUrl}/auth/v1/logout?scope=global`, {
+                method: 'POST',
+                headers: {
+                    'apikey': anonKey,
+                    'Authorization': `Bearer ${accessToken}`,
+                },
+                keepalive: true,
+            }).catch(() => {});
+        }
+    } catch {
+        // ignore network errors
     }
+
     return { success: true, message: '已登出' };
 };
 
