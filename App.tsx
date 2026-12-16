@@ -969,7 +969,7 @@ const App: React.FC = () => {
     // 清除解讀會話（結束占卜後不保留）
     sessionStorage.removeItem(SESSION_KEY);
     setAppState(currentUser ? AppState.WELCOME : AppState.AUTH);
-    setShowDailyFirst(true); // 回到冥想式每日卡首屏
+    setShowDailyFirst(false); // 重啟儀式直接回到提問與選牌陣畫面（不退回今日指引首屏）
     setQuestion('');
     setSpread([]);
     setIsFlipped([]);
