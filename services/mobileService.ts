@@ -44,7 +44,8 @@ export const initMobileApp = async (onBackButton?: () => boolean): Promise<void>
     mobileInitialized = true;
 
     try {
-        // 設定狀態列
+        // 設定狀態列（明確關閉覆蓋 WebView，避免內容鑽入上方訊息列）
+        await StatusBar.setOverlaysWebView({ overlay: false }).catch(() => {});
         await StatusBar.setStyle({ style: Style.Dark });
         await StatusBar.setBackgroundColor({ color: '#050505' });
 

@@ -607,16 +607,6 @@ const App: React.FC = () => {
     playSound('shuffle');
     setAppState(AppState.SHUFFLING);
 
-    // 🆕 AI 回述確認（設計藍圖：讓使用者感覺被傾聽）
-    if (question.trim() && !spreadDef.defaultScenario) {
-      const spreadName = t(`spreads:spreads.${spreadDef.id}.name`, spreadDef.nameZh);
-      toast.info(t('main.intent_acknowledge', {
-        topic: question.trim().length > 24 ? question.trim().substring(0, 24) + '…' : question.trim(),
-        spread: spreadName,
-        count: spreadDef.positions.length,
-      }), 4000);
-    }
-
     const cardCount = spreadDef.positions.length;
     // Fisher-Yates 無偏差洗牌演算法
     const shuffled = [...MAJOR_ARCANA];
