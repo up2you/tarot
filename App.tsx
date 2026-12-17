@@ -26,7 +26,7 @@ import {
   hapticFeedback,
   hapticNotification,
   isNativePlatform,
-  shareNativeImageAndText,
+  shareNativePdf,
   shareNativeText,
 } from './services/mobileService';
 import { saveReading } from './services/historyService';
@@ -34,7 +34,6 @@ import { checkFreeQuota, consumeFreeReading } from './services/userService';
 import { generateFreeReading } from './services/oracleService';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
-import { toPng } from 'html-to-image';
 import ShareCardPreview from './components/ShareCardPreview';
 import UpgradeModal from './components/UpgradeModal';
 import { SUPPORTED_LANGUAGES } from './hooks/i18n';
@@ -1031,18 +1030,19 @@ const App: React.FC = () => {
     ]);
   };
 
-  // 📤 統一圖文合一分享：生成含牌面＋解讀重點的長圖卡，並同步帶出完整神諭文字
+  // 📤 統一 PDF 神諭報告分享：生成高清多頁 A4 PDF（牌面圖卡＋完整解讀＋總結不截斷），透過原生面板或瀏覽器分享／下載
   const handleShare = async () => {
     if (isSharing) return;
     setIsSharing(true);
     hapticFeedback('light');
     setShowShareCard(true);
 
-    // 等待隱藏圖卡掛載與圖片載入
+    // 等待隱藏報告 DOM 掛載與所有牌面圖片載入完成
     await new Promise(resolve => setTimeout(resolve, 250));
     const node = shareCardRef.current;
     const fullShareText = buildFullShareText();
     const shareTitle = t('share.template_header');
+    const shortCaption = `${t('share.template_header')}\n${t('share.template_question', { question })}\n${t('share.template_footer').split('\n')[0]}`;
 
     if (!node) {
       setShowShareCard(false);
@@ -1053,46 +1053,41 @@ const App: React.FC = () => {
 
     try {
       await waitForNodeImages(node);
-      await new Promise(resolve => setTimeout(resolve, 80));
+      await new Promise(resolve => setTimeout(resolve, 100));
 
-      // 生成高畫質圖文合一長圖卡
-      const dataUrl = await toPng(node, {
-        quality: 0.95,
-        pixelRatio: 2,
-        cacheBust: true,
-        backgroundColor: '#070815',
-      });
+      // 動態載入 PDF 生成引擎，輸出高清多頁 A4 PDF 報告
+      const { generateOraclePdf } = await import('./services/pdfShareService');
+      const pdfResult = await generateOraclePdf(node);
 
-      // 📱 原生行動端（Android / iOS）：直接喚起系統原生分享面板（圖卡 + 完整文字一起送出）
+      // 📱 原生行動端（Android / iOS）：透過系統原生分享面板直接分享 .pdf 檔案
       if (isNativePlatform()) {
-        const nativeRes = await shareNativeImageAndText(dataUrl, shareTitle, fullShareText);
+        const nativeRes = await shareNativePdf(pdfResult.base64, pdfResult.fileName, shareTitle, shortCaption);
         if (nativeRes.shared || nativeRes.cancelled) {
           return;
         }
-        // 原生圖檔分享異常時，改用原生文字分享面板
+        // 原生檔案分享異常時，退回原生文字分享面板
         const textFallback = await shareNativeText(shareTitle, fullShareText);
         if (textFallback.shared || textFallback.cancelled) {
           return;
         }
       }
 
-      // 🌐 網頁端：優先使用 Web Share API 同時分享圖檔 + 完整文字
-      const response = await fetch(dataUrl);
-      const blob = await response.blob();
-      const file = new File([blob], 'aetheris-oracle.png', { type: 'image/png' });
+      // 🌐 網頁端：優先使用 Web Share API 分享 .pdf 檔，桌機自動下載 .pdf
+      const pdfFile = new File([pdfResult.blob], pdfResult.fileName, { type: 'application/pdf' });
 
-      if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+      if (navigator.share && navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
         await navigator.share({
-          files: [file],
+          files: [pdfFile],
           title: shareTitle,
-          text: fullShareText,
+          text: shortCaption,
         });
       } else {
-        // 桌機瀏覽器降級：自動下載神諭長圖卡 + 同步複製完整文字
+        const blobUrl = URL.createObjectURL(pdfResult.blob);
         const link = document.createElement('a');
-        link.download = 'aetheris-oracle.png';
-        link.href = dataUrl;
+        link.download = pdfResult.fileName;
+        link.href = blobUrl;
         link.click();
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 3000);
         try {
           await navigator.clipboard.writeText(fullShareText);
         } catch { /* ignore clipboard permission error */ }
@@ -1103,8 +1098,7 @@ const App: React.FC = () => {
       if (err?.name === 'AbortError' || msg.includes('cancel') || msg.includes('abort')) {
         return;
       }
-      console.error('Share image failed:', err);
-      // 最終降級：原生先試純文字分享面板，否則複製剪貼簿
+      console.error('Share PDF failed:', err);
       if (isNativePlatform()) {
         const fallback = await shareNativeText(shareTitle, fullShareText);
         if (fallback.shared || fallback.cancelled) return;

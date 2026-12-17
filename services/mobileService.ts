@@ -165,6 +165,57 @@ export interface NativeShareResult {
 }
 
 /**
+ * 原生行動端 PDF 神諭報告分享（將 PDF 寫入 Cache 並透過 Android / iOS 原生分享面板送出真正的 .pdf 檔案）
+ */
+export const shareNativePdf = async (
+    base64Pdf: string,
+    fileName: string,
+    title: string,
+    text: string
+): Promise<NativeShareResult> => {
+    if (!isNativePlatform()) {
+        return { shared: false };
+    }
+
+    try {
+        const [{ Filesystem, Directory }, { Share }] = await Promise.all([
+            import('@capacitor/filesystem'),
+            import('@capacitor/share'),
+        ]);
+
+        const safeName = fileName.endsWith('.pdf') ? fileName : `${fileName}.pdf`;
+        const uniquePath = `${Date.now()}-${safeName}`;
+
+        await Filesystem.writeFile({
+            path: uniquePath,
+            data: base64Pdf,
+            directory: Directory.Cache,
+        });
+
+        const { uri } = await Filesystem.getUri({
+            path: uniquePath,
+            directory: Directory.Cache,
+        });
+
+        await Share.share({
+            title,
+            text,
+            files: [uri],
+            dialogTitle: title,
+        });
+
+        return { shared: true };
+    } catch (err: any) {
+        const msg = String(err?.message || '').toLowerCase();
+        if (msg.includes('cancel') || msg.includes('abort') || msg.includes('dismiss')) {
+            return { shared: false, cancelled: true };
+        }
+        console.warn('[MobileShare] shareNativePdf failed:', err);
+        return { shared: false };
+    }
+};
+
+/**
  * 原生行動端圖文一體分享（將 PNG 寫入 Cache 並透過 Android / iOS 原生分享面板同時帶出圖卡與完整解讀文字）
  */
 export const shareNativeImageAndText = async (
