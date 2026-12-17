@@ -150,8 +150,26 @@ const LegalModal: React.FC<LegalModalProps> = ({ type, onClose, onSwitchType }) 
                     )}
                 </div>
 
-                {/* 底部確認 */}
-                <div className="px-6 py-4 border-t border-[#d4af37]/20 flex justify-end">
+                {/* 底部確認與公開網頁連結 */}
+                <div className="px-6 py-4 border-t border-[#d4af37]/20 flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-3 text-xs">
+                        <a
+                            href={`https://www.majorarcana.app/${type === 'privacy' ? 'privacy' : 'terms'}.html`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-[#d4af37]/80 hover:text-[#f3e5ab] underline underline-offset-2"
+                        >
+                            {isEn ? 'Open Web Version ↗' : '開啟獨立網頁 ↗'}
+                        </a>
+                        <a
+                            href="https://www.majorarcana.app/delete-account.html"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-gray-400 hover:text-[#f3e5ab] underline underline-offset-2"
+                        >
+                            {isEn ? 'Account Deletion Guide ↗' : '帳號刪除說明 ↗'}
+                        </a>
+                    </div>
                     <button
                         type="button"
                         onClick={onClose}

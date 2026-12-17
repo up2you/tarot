@@ -76,11 +76,17 @@ export const initMobileApp = async (onBackButton?: () => boolean): Promise<void>
             }
         });
 
-        // 監聽 Deep Link 回跳（Google OAuth / 魔法連結驗證完成回到 App）
+        // 監聽 Deep Link 回跳（Google OAuth / 魔法連結驗證完成回到 App，並自動關閉 Chrome Custom Tabs）
         App.addListener('appUrlOpen', async ({ url }) => {
             if (url && url.startsWith('com.aetheris.tarot://auth')) {
                 const { handleNativeAuthCallbackUrl } = await import('./supabaseAuthService');
                 await handleNativeAuthCallbackUrl(url);
+                try {
+                    const { Browser } = await import('@capacitor/browser');
+                    await Browser.close();
+                } catch {
+                    // Android Chrome Custom Tabs 會隨 Deep Link 自動退場，忽略 close 錯誤
+                }
             }
         });
 

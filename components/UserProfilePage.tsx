@@ -365,6 +365,14 @@ const UserProfilePage: React.FC<UserProfilePageProps> = ({ onClose, onNavigate }
                                 >
                                     {i18n.language === 'en' ? 'Terms of Service' : '服務條款'}
                                 </button>
+                                <a
+                                    href="https://www.majorarcana.app/delete-account.html"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="px-4 py-2 rounded-lg bg-gray-700/80 text-amber-300 hover:bg-gray-700 text-sm transition-colors"
+                                >
+                                    {i18n.language === 'en' ? 'Account Deletion Guide ↗' : '帳號刪除說明 ↗'}
+                                </a>
                             </div>
 
                             <div className="pt-3 border-t border-gray-700/80">

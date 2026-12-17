@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Privacy Policy | 隱私權政策 — Aetheris Tarot</title>
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <style>
+    :root { --bg: #070815; --card: #10132b; --gold: #d4af37; --gold-light: #f6e7b7; --text: #e6e1d3; --muted: #9aa0b8; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: 'Noto Sans TC', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: radial-gradient(circle at top, #18133a 0%, var(--bg) 55%); color: var(--text); line-height: 1.8; }
+    .wrap { max-width: 860px; margin: 0 auto; padding: 36px 20px 64px; }
+    header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding-bottom: 24px; border-bottom: 1px solid rgba(212,175,55,0.28); margin-bottom: 28px; }
+    .brand { display: flex; align-items: center; gap: 14px; text-decoration: none; color: inherit; }
+    .brand img { width: 48px; height: 48px; border-radius: 12px; border: 1px solid rgba(212,175,55,0.6); }
+    .brand h1 { margin: 0; font-size: 20px; letter-spacing: 0.18em; color: var(--gold-light); }
+    .brand span { font-size: 12px; color: var(--muted); display: block; }
+    nav { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    nav a, nav button { font-size: 13px; padding: 7px 14px; border-radius: 999px; border: 1px solid rgba(212,175,55,0.35); background: rgba(16,19,43,0.75); color: var(--gold-light); text-decoration: none; cursor: pointer; }
+    nav a.active, nav button.active { background: var(--gold); color: #070815; font-weight: 700; }
+    .card { background: rgba(16,19,43,0.82); border: 1px solid rgba(212,175,55,0.25); border-radius: 20px; padding: 28px 26px; box-shadow: 0 20px 50px rgba(0,0,0,0.45); }
+    h2 { color: var(--gold-light); margin-top: 0; font-size: 24px; }
+    h3 { color: var(--gold); margin-top: 26px; font-size: 17px; }
+    ul { padding-left: 20px; }
+    li { margin-bottom: 8px; }
+    a.link { color: var(--gold-light); text-underline-offset: 3px; }
+    .meta { font-size: 13px; color: var(--muted); margin-bottom: 20px; }
+    .hidden { display: none; }
+    footer { text-align: center; margin-top: 32px; font-size: 12px; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <a class="brand" href="/">
+        <img src="/aetheris-logo.webp" alt="Aetheris Tarot">
+        <div>
+          <h1>AETHERIS TAROT</h1>
+          <span>com.aetheris.tarot · majorarcana.app</span>
+        </div>
+      </a>
+      <nav>
+        <a class="active" href="/privacy.html">Privacy / 隱私權</a>
+        <a href="/terms.html">Terms / 條款</a>
+        <a href="/delete-account.html">Delete Account / 刪除帳號</a>
+        <button id="btn-zh" class="active" type="button" onclick="setLang('zh')">繁體中文</button>
+        <button id="btn-en" type="button" onclick="setLang('en')">English</button>
+      </nav>
+    </header>
+
+    <main class="card">
+      <section id="sec-zh">
+        <h2>Aetheris Tarot 隱私權政策</h2>
+        <p class="meta">最後更新日期：2026 年 12 月 17 日｜適用範圍：Aetheris Tarot 行動應用程式（Android / iOS，套件名稱 <code>com.aetheris.tarot</code>）與網站（<code>https://www.majorarcana.app</code>）</p>
+
+        <p>歡迎使用 <strong>Aetheris Tarot</strong>（以下稱「本服務」）。我們非常重視您的個人隱私與資料安全，本政策清楚說明我們蒐集哪些資料、如何使用與保護這些資料，以及您可隨時行使的資料控制與刪除權利。</p>
+
+        <h3>一、我們蒐集的資料類型</h3>
+        <ul>
+          <li><strong>帳號與身份驗證資料</strong>：當您註冊帳號或使用 Google 登入、魔法連結登入時，我們會透過 Supabase Auth 蒐集並安全管理您的電子郵件地址、顯示暱稱、頭像網址（若由 Google 提供）與唯一用戶識別碼（UUID）。</li>
+          <li><strong>占卜互動資料</strong>：您主動輸入的占卜提問、抽出的塔羅牌與正逆位、所選牌陣類型與語言設定。您的占卜歷史預設僅保存於您個人裝置本機儲存空間，不會向其他用戶公開。</li>
+          <li><strong>付費與會員權益紀錄</strong>：您的 VIP 訂閱方案類型、有效期限、AI 解讀點數餘額、已收藏的牌面風格清單，以及由 Google Play Billing、Apple App Store（透過 RevenueCat）或綠界金流回傳之交易單號與金額。<strong>本服務絕不蒐集或儲存您的完整信用卡號或銀行密碼。</strong></li>
+          <li><strong>匿名彙總使用統計</strong>：僅紀錄去識別化的全站每日訪客計數、牌陣熱度與問題主題分類統計，用於優化系統穩定性與內容品質。</li>
+        </ul>
+
+        <h3>二、資料使用目的與第三方服務</h3>
+        <ul>
+          <li><strong>提供個人化塔羅與 AI 解讀</strong>：為產生您請求的塔羅解讀與總結，您的提問與抽牌結果會透過加密 HTTPS 伺服器代理傳送至 AI 模型供應商（DeepSeek）進行即時推論；我們不會將您的帳號信箱或個資傳給 AI 模型，亦不會出售用戶資料予任何廣告商。</li>
+          <li><strong>身分驗證與資料庫託管</strong>：由 <strong>Supabase</strong> 提供加密資料庫、Row Level Security（列級權限防護）與安全登入驗證。</li>
+          <li><strong>雙商店內購驗證</strong>：於 Android / iOS App 內的所有訂閱與點數購買，均透過 <strong>Google Play Billing / Apple IAP</strong> 與 <strong>RevenueCat</strong> 處理收款與訂閱狀態同步。</li>
+        </ul>
+
+        <h3>三、資料安全與傳輸加密</h3>
+        <p>本服務所有網路傳輸均全程採用 TLS / HTTPS 加密，資料庫啟用嚴格權限隔離（Row Level Security），僅限您本人帳號或經授權的系統管理員可查閱帳戶權益資訊。</p>
+
+        <h3>四、您的權利與永久刪除帳號</h3>
+        <p>您隨時有權查詢、更正或永久刪除您的帳號與相關個人資料：</p>
+        <ul>
+          <li><strong>App / 網站內一鍵刪除</strong>：登入後前往「<strong>個人中心 → 隱私權與帳號安全 → 永久刪除我的帳號與資料</strong>」。</li>
+          <li><strong>網頁與客服申請</strong>：詳細刪除流程、刪除資料範圍與客服申請方式，請參閱 <a class="link" href="/delete-account.html">帳號與資料刪除說明頁</a>，或來信 <a class="link" href="mailto:support@majorarcana.app">support@majorarcana.app</a>。</li>
+        </ul>
+
+        <h3>五、兒童隱私保護</h3>
+        <p>本服務非針對未滿 13 歲兒童設計，我們不會刻意蒐集 13 歲以下兒童的個人資訊。若發現誤蒐集情形，請立即聯繫我們予以刪除。</p>
+
+        <h3>六、政策修訂與聯絡方式</h3>
+        <p>若本政策有任何重大變更，我們將於本頁面公布更新日期並透過 App 內公告通知。如有任何隱私疑問，請聯繫客服信箱：<a class="link" href="mailto:support@majorarcana.app">support@majorarcana.app</a>。</p>
+      </section>
+
+      <section id="sec-en" class="hidden">
+        <h2>Aetheris Tarot Privacy Policy</h2>
+        <p class="meta">Last Updated: December 17, 2026 | Applies to: Aetheris Tarot mobile app (Android / iOS, package <code>com.aetheris.tarot</code>) and web app (<code>https://www.majorarcana.app</code>)</p>
+
+        <p>Welcome to <strong>Aetheris Tarot</strong> (&quot;we&quot;, &quot;our&quot;, or &quot;the Service&quot;). We respect your privacy and are committed to protecting your personal data. This Privacy Policy explains what information we collect, how we use it, and how you can manage or delete your data.</p>
+
+        <h3>1. Information We Collect</h3>
+        <ul>
+          <li><strong>Account &amp; Authentication Information:</strong> Email address, display name, profile avatar URL (if signing in with Google), and a unique user ID managed securely via Supabase Auth.</li>
+          <li><strong>Reading &amp; App Interaction Data:</strong> Questions you submit for tarot readings, drawn cards, spread types, and language/theme preferences. Personal reading history is stored locally on your device and is never shared publicly.</li>
+          <li><strong>Purchases &amp; Entitlements:</strong> Subscription tier, expiration date, AI reading credits balance, unlocked card deck styles, and transaction IDs returned by Google Play Billing, Apple IAP (via RevenueCat), or authorized web payment processors. <strong>We never collect or store your full payment card numbers.</strong></li>
+          <li><strong>Aggregated Usage Analytics:</strong> Non-personally identifiable daily visit counts and spread popularity metrics used strictly to maintain service quality and reliability.</li>
+        </ul>
+
+        <h3>2. How We Use Information &amp; Service Providers</h3>
+        <ul>
+          <li><strong>Tarot &amp; AI Interpretation:</strong> Your question and drawn cards are sent over encrypted HTTPS through our secure server proxy to our AI provider (DeepSeek) solely to generate your requested tarot interpretation. We do not attach your email or identity to AI prompts and we never sell personal data to third parties or ad networks.</li>
+          <li><strong>Cloud &amp; Auth Infrastructure:</strong> Hosted on <strong>Supabase</strong> with TLS encryption and strict Row Level Security (RLS).</li>
+          <li><strong>In-App Purchases:</strong> Mobile subscriptions and credit packs are processed securely via <strong>Google Play Billing</strong>, <strong>Apple App Store</strong>, and <strong>RevenueCat</strong>.</li>
+        </ul>
+
+        <h3>3. Data Security</h3>
+        <p>All data transmitted between your device and our servers is encrypted in transit via HTTPS/TLS. Access to user records is strictly protected by authenticated JWT verification and database-level access controls.</p>
+
+        <h3>4. Data Deletion &amp; Your Rights</h3>
+        <p>You may permanently delete your account and associated personal data at any time:</p>
+        <ul>
+          <li><strong>In-App Self-Service:</strong> Open <strong>My Profile &rarr; Privacy &amp; Account Security &rarr; Delete My Account Permanently</strong>.</li>
+          <li><strong>Web &amp; Email Request:</strong> See full instructions and data deletion scope on our <a class="link" href="/delete-account.html">Account &amp; Data Deletion Page</a>, or email <a class="link" href="mailto:support@majorarcana.app">support@majorarcana.app</a>.</li>
+        </ul>
+
+        <h3>5. Children&apos;s Privacy</h3>
+        <p>Aetheris Tarot is not directed to children under 13 years of age. We do not knowingly collect personal information from children under 13. If you believe a child has provided personal data, please contact us for prompt deletion.</p>
+
+        <h3>6. Contact Us</h3>
+        <p>If you have any questions regarding this Privacy Policy, please contact us at <a class="link" href="mailto:support@majorarcana.app">support@majorarcana.app</a>.</p>
+      </section>
+    </main>
+
+    <footer>
+      &copy; 2026 Aetheris Tarot (majorarcana.app) · <a class="link" href="/">Back to App / 返回首頁</a>
+    </footer>
+  </div>
+  <script>
+    function setLang(lang) {
+      document.getElementById('sec-zh').classList.toggle('hidden', lang !== 'zh');
+      document.getElementById('sec-en').classList.toggle('hidden', lang !== 'en');
+      document.getElementById('btn-zh').classList.toggle('active', lang === 'zh');
+      document.getElementById('btn-en').classList.toggle('active', lang === 'en');
+    }
+    if (new URLSearchParams(location.search).get('lang') === 'en' || (!navigator.language.startsWith('zh') && new URLSearchParams(location.search).get('lang') !== 'zh')) {
+      setLang('en');
+    }
+  </script>
+</body>
+</html>

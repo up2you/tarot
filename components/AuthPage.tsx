@@ -301,24 +301,54 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onAuthSuccess, initialMode =
                 </div>
             </main>
 
-            {/* 頁尾：服務條款與隱私權政策（可點擊查閱） */}
-            <footer className="relative z-10 w-full py-4 text-center text-xs text-gray-400">
-                <span>{i18n.language === 'en' ? 'By continuing, you agree to our ' : '登入即表示您同意我們的 '}</span>
-                <button
-                    type="button"
-                    onClick={() => setLegalDoc('terms')}
-                    className="text-[#d4af37]/80 hover:text-[#f3e5ab] underline underline-offset-2 mx-1 cursor-pointer"
-                >
-                    {i18n.language === 'en' ? 'Terms of Service' : '服務條款'}
-                </button>
-                <span>{i18n.language === 'en' ? 'and' : '與'}</span>
-                <button
-                    type="button"
-                    onClick={() => setLegalDoc('privacy')}
-                    className="text-[#d4af37]/80 hover:text-[#f3e5ab] underline underline-offset-2 mx-1 cursor-pointer"
-                >
-                    {i18n.language === 'en' ? 'Privacy Policy' : '隱私權政策'}
-                </button>
+            {/* 頁尾：服務條款、隱私權政策與帳號刪除說明（支援內嵌查閱與獨立公開網頁連結） */}
+            <footer className="relative z-10 w-full py-4 px-4 text-center text-xs text-gray-400 space-y-1.5">
+                <div>
+                    <span>{i18n.language === 'en' ? 'By continuing, you agree to our ' : '登入即表示您同意我們的 '}</span>
+                    <button
+                        type="button"
+                        onClick={() => setLegalDoc('terms')}
+                        className="text-[#d4af37]/80 hover:text-[#f3e5ab] underline underline-offset-2 mx-1 cursor-pointer"
+                    >
+                        {i18n.language === 'en' ? 'Terms of Service' : '服務條款'}
+                    </button>
+                    <span>{i18n.language === 'en' ? 'and' : '與'}</span>
+                    <button
+                        type="button"
+                        onClick={() => setLegalDoc('privacy')}
+                        className="text-[#d4af37]/80 hover:text-[#f3e5ab] underline underline-offset-2 mx-1 cursor-pointer"
+                    >
+                        {i18n.language === 'en' ? 'Privacy Policy' : '隱私權政策'}
+                    </button>
+                </div>
+                <div className="flex flex-wrap items-center justify-center gap-3 text-[11px] text-gray-500">
+                    <a
+                        href="https://www.majorarcana.app/privacy.html"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="hover:text-[#d4af37] transition-colors"
+                    >
+                        {i18n.language === 'en' ? 'Privacy Page' : '隱私權網頁'}
+                    </a>
+                    <span>·</span>
+                    <a
+                        href="https://www.majorarcana.app/terms.html"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="hover:text-[#d4af37] transition-colors"
+                    >
+                        {i18n.language === 'en' ? 'Terms Page' : '條款網頁'}
+                    </a>
+                    <span>·</span>
+                    <a
+                        href="https://www.majorarcana.app/delete-account.html"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="hover:text-[#d4af37] transition-colors"
+                    >
+                        {i18n.language === 'en' ? 'Account Deletion Guide' : '帳號刪除說明'}
+                    </a>
+                </div>
             </footer>
 
             {legalDoc && (

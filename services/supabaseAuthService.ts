@@ -301,16 +301,30 @@ export const supabaseSignIn = async (
  */
 export const supabaseSignInWithGoogle = async (): Promise<void> => {
     try {
-        await supabase.auth.signInWithOAuth({
+        const native = isNativePlatform();
+        const { data, error } = await supabase.auth.signInWithOAuth({
             provider: 'google',
             options: {
                 redirectTo: getAuthRedirectUrl('/auth/callback'),
+                skipBrowserRedirect: native,
                 queryParams: {
                     // 每次點 Google 登入都強制顯示 Google 帳號選擇器，方便切換不同帳號
                     prompt: 'select_account',
                 },
             },
         });
+
+        if (error) {
+            console.error('[SupabaseAuthService] Google signIn failed:', error);
+            return;
+        }
+
+        // 原生 App：使用系統 Chrome Custom Tabs / SFSafariViewController 開啟 OAuth，
+        // 避免 Google 封鎖內嵌 WebView (403 disallowed_useragent)
+        if (native && data?.url) {
+            const { Browser } = await import('@capacitor/browser');
+            await Browser.open({ url: data.url });
+        }
     } catch (err) {
         console.error('[SupabaseAuthService] Google signIn error:', err);
     }
