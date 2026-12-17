@@ -1475,16 +1475,11 @@ const App: React.FC = () => {
                   { key: 'career', label: t('main.intent_career'), question: t('main.intent_career_q') },
                   { key: 'money', label: t('main.intent_money'), question: t('main.intent_money_q') },
                   { key: 'self', label: t('main.intent_self'), question: t('main.intent_self_q') },
-                  { key: 'guidance', label: t('main.intent_guidance'), question: t('main.intent_guidance_q') },
                 ].map((intent) => (
                   <button
                     key={intent.key}
                     onClick={() => {
                       setQuestion(intent.question);
-                      // 今日指引：使用預設牌陣
-                      if (intent.key === 'guidance') {
-                        setSelectedSpreadId('three_card');
-                      }
                     }}
                     className={`px-5 py-2.5 rounded-full border transition-all text-sm md:text-base font-cinzel tracking-wider active:scale-95 cursor-pointer ${
                       question === intent.question

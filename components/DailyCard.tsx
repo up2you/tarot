@@ -4,7 +4,7 @@
  * 設計依據：頂級塔羅 App 的每日卡驅動 60-70% DAU（習慣迴圈）
  */
 
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MAJOR_ARCANA, CARD_BACK_IMAGE } from '../constants';
 import { useThemedSounds } from './SoundManager';
@@ -67,6 +67,13 @@ const DailyCard: React.FC<DailyCardProps> = ({
     return false;
   });
 
+  // 確保只要 isFlipped 為 true，無論是即時點擊或元件重繪後，都一定顯示下方今日指引與開始占卜按鈕
+  useEffect(() => {
+    if (!isFlipped || showGlow) return;
+    const timer = window.setTimeout(() => setShowGlow(true), 550);
+    return () => window.clearTimeout(timer);
+  }, [isFlipped, showGlow]);
+
   const handleFlip = useCallback(() => {
     if (isFlipped) return;
     playSound('flip');
@@ -80,8 +87,6 @@ const DailyCard: React.FC<DailyCardProps> = ({
         flipped: true,
       }));
     } catch { /* 忽略儲存失敗 */ }
-    // 翻牌完成後觸發光暈與金句
-    setTimeout(() => setShowGlow(true), 700);
   }, [isFlipped, playSound, revealedCard.id, todayKey]);
 
   // 依目前語系解析牌名與每日一句
@@ -125,11 +130,11 @@ const DailyCard: React.FC<DailyCardProps> = ({
               draggable={false}
             />
             <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-black/20" />
-            {/* 脈動微光提示 */}
+            {/* 脈動微光提示（高對比膠囊底，確保在任何花樣牌背上都清晰可見） */}
             {!isFlipped && (
-              <div className="absolute inset-0 flex items-center justify-center">
-                <div className="text-[#d4af37]/80 text-sm font-cinzel tracking-[0.3em] animate-pulse">
-                  {t('daily.tap_to_reveal')}
+              <div className="absolute inset-0 flex items-center justify-center p-4">
+                <div className="px-4 py-2 rounded-full bg-black/70 backdrop-blur-sm border border-[#d4af37]/50 text-[#f3e5ab] text-xs md:text-sm font-cinzel tracking-[0.2em] animate-pulse shadow-lg text-center">
+                  ✨ {t('daily.tap_to_reveal')}
                 </div>
               </div>
             )}
@@ -159,32 +164,56 @@ const DailyCard: React.FC<DailyCardProps> = ({
         </div>
       </div>
 
-      {/* 翻牌後：金句 + 出口 */}
-      <div className={`mt-10 text-center transition-all duration-700 ${showGlow ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4 pointer-events-none'}`}>
-        <p className="text-[#d4af37]/40 text-xs font-cinzel tracking-[0.4em] uppercase mb-3">
-          {t('daily.todays_guidance')}
-        </p>
-        <p className="text-[#f3e5ab] font-lora italic text-lg md:text-xl leading-relaxed mb-8 px-4">
-          「{dailyQuote}」
-        </p>
-
-        <div className="flex flex-col gap-3 items-center">
+      {/* 下方區域：未翻牌顯示明確引導與略過出口；翻牌後顯示今日指引金句與開始占卜 */}
+      {!isFlipped ? (
+        <div className="mt-8 text-center flex flex-col items-center gap-4 animate-fade-up">
+          <p className="text-[#d4af37]/75 text-xs font-cinzel tracking-[0.35em] uppercase">
+            {t('daily.todays_guidance')}
+          </p>
           <button
-            onClick={onStartReading}
-            className="px-10 py-4 rounded-full gold-button text-black font-cinzel font-black tracking-[0.3em] hover:scale-105 active:scale-95 transition-all shadow-[0_10px_30px_rgba(0,0,0,0.5)]"
+            type="button"
+            onClick={handleFlip}
+            className="px-8 py-3.5 rounded-full gold-button text-black font-cinzel font-black tracking-[0.25em] hover:scale-105 active:scale-95 transition-all shadow-[0_10px_30px_rgba(0,0,0,0.5)]"
           >
-            {t('daily.start_reading')}
+            ✨ {t('daily.tap_to_reveal')}
           </button>
-          {onViewReading && (
-            <button
-              onClick={onViewReading}
-              className="text-[#d4af37]/50 hover:text-[#d4af37] font-cinzel text-xs tracking-widest uppercase transition-colors"
-            >
-              {t('daily.view_full_reading')}
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={onStartReading}
+            className="text-[#d4af37]/60 hover:text-[#d4af37] font-cinzel text-xs tracking-[0.2em] transition-colors py-1"
+          >
+            {t('daily.start_reading')} →
+          </button>
         </div>
-      </div>
+      ) : (
+        <div className={`mt-10 text-center transition-all duration-700 ${showGlow ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4 pointer-events-none'}`}>
+          <p className="text-[#d4af37]/50 text-xs font-cinzel tracking-[0.4em] uppercase mb-3">
+            {t('daily.todays_guidance')}
+          </p>
+          <p className="text-[#f3e5ab] font-lora italic text-lg md:text-xl leading-relaxed mb-8 px-4">
+            「{dailyQuote}」
+          </p>
+
+          <div className="flex flex-col gap-3 items-center">
+            <button
+              type="button"
+              onClick={onStartReading}
+              className="px-10 py-4 rounded-full gold-button text-black font-cinzel font-black tracking-[0.3em] hover:scale-105 active:scale-95 transition-all shadow-[0_10px_30px_rgba(0,0,0,0.5)]"
+            >
+              {t('daily.start_reading')}
+            </button>
+            {onViewReading && (
+              <button
+                type="button"
+                onClick={onViewReading}
+                className="text-[#d4af37]/50 hover:text-[#d4af37] font-cinzel text-xs tracking-widest uppercase transition-colors"
+              >
+                {t('daily.view_full_reading')}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 };
