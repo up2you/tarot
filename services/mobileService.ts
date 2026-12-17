@@ -158,3 +158,87 @@ export const toggleStatusBar = async (show: boolean): Promise<void> => {
         console.warn('StatusBar error:', error);
     }
 };
+
+export interface NativeShareResult {
+    shared: boolean;
+    cancelled?: boolean;
+}
+
+/**
+ * 原生行動端圖文一體分享（將 PNG 寫入 Cache 並透過 Android / iOS 原生分享面板同時帶出圖卡與完整解讀文字）
+ */
+export const shareNativeImageAndText = async (
+    dataUrl: string,
+    title: string,
+    text: string
+): Promise<NativeShareResult> => {
+    if (!isNativePlatform()) {
+        return { shared: false };
+    }
+
+    try {
+        const [{ Filesystem, Directory }, { Share }] = await Promise.all([
+            import('@capacitor/filesystem'),
+            import('@capacitor/share'),
+        ]);
+
+        const base64Data = dataUrl.includes(',') ? dataUrl.split(',')[1] : dataUrl;
+        const fileName = `aetheris-oracle-${Date.now()}.png`;
+
+        await Filesystem.writeFile({
+            path: fileName,
+            data: base64Data,
+            directory: Directory.Cache,
+        });
+
+        const { uri } = await Filesystem.getUri({
+            path: fileName,
+            directory: Directory.Cache,
+        });
+
+        await Share.share({
+            title,
+            text,
+            files: [uri],
+            dialogTitle: title,
+        });
+
+        return { shared: true };
+    } catch (err: any) {
+        const msg = String(err?.message || '').toLowerCase();
+        if (msg.includes('cancel') || msg.includes('abort') || msg.includes('dismiss')) {
+            return { shared: false, cancelled: true };
+        }
+        console.warn('[MobileShare] shareNativeImageAndText failed:', err);
+        return { shared: false };
+    }
+};
+
+/**
+ * 原生行動端純文字分享備援（若圖片生成異常仍可開啟系統分享面板）
+ */
+export const shareNativeText = async (
+    title: string,
+    text: string
+): Promise<NativeShareResult> => {
+    if (!isNativePlatform()) {
+        return { shared: false };
+    }
+
+    try {
+        const { Share } = await import('@capacitor/share');
+        await Share.share({
+            title,
+            text,
+            dialogTitle: title,
+        });
+        return { shared: true };
+    } catch (err: any) {
+        const msg = String(err?.message || '').toLowerCase();
+        if (msg.includes('cancel') || msg.includes('abort') || msg.includes('dismiss')) {
+            return { shared: false, cancelled: true };
+        }
+        console.warn('[MobileShare] shareNativeText failed:', err);
+        return { shared: false };
+    }
+};

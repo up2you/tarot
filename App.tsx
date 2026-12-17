@@ -20,7 +20,15 @@ import { useCardStyle } from './hooks/useCardStyle';
 import { useThemedSounds } from './components/SoundManager';
 import { createTarotSession, DeepSeekChat, generateAISummary } from './services/geminiService';
 import { generateThemedCardArt, isThemeComplete, getCachedArt } from './services/imageService';
-import { initMobileApp, setBackButtonHandler, hapticFeedback, hapticNotification } from './services/mobileService';
+import {
+  initMobileApp,
+  setBackButtonHandler,
+  hapticFeedback,
+  hapticNotification,
+  isNativePlatform,
+  shareNativeImageAndText,
+  shareNativeText,
+} from './services/mobileService';
 import { saveReading } from './services/historyService';
 import { checkFreeQuota, consumeFreeReading } from './services/userService';
 import { generateFreeReading } from './services/oracleService';
@@ -137,6 +145,7 @@ const App: React.FC = () => {
   const interpretationRef = useRef<HTMLDivElement>(null);
   const shareCardRef = useRef<HTMLDivElement>(null);
   const [showShareCard, setShowShareCard] = useState(false);
+  const [isSharing, setIsSharing] = useState(false);
 
   // 🛡️ 全站營運狀態（維護模式、管理員通行、前台公告）
   const [maintenanceState, setMaintenanceState] = useState<{ active: boolean; message: string }>({
@@ -982,147 +991,143 @@ const App: React.FC = () => {
     if (currentUser) syncLocalAssets(currentUser);
   };
 
+  const buildFullShareText = () => {
+    const cardNames = spread.map(s => {
+      const localizedPos = t(`spreads:positions.${s.positionId}`, s.position);
+      const localizedCard = t(`cards:cards.${s.card.id}.name`, s.card.nameZh);
+      const localizedReversed = s.isReversed ? t('share.reversed') : t('share.upright');
+      return `${localizedPos}: ${localizedCard}(${localizedReversed})`;
+    }).join('\n');
+
+    const fullInterpretation = messages.find(m => m.role === 'model')?.text || '';
+    const cleanedInterpretation = fullInterpretation
+      .replace(/^#+\s+/gm, '【')
+      .replace(/\n#+\s+/g, '】\n\n【')
+      .replace(/\*\*/g, '')
+      .replace(/\*/g, '')
+      .replace(/---/g, '─────────')
+      .replace(/<span[^>]*>/g, '「')
+      .replace(/<\/span>/g, '」')
+      .replace(/<[^>]+>/g, '')
+      .trim();
+
+    return `${t('share.template_header')}\n\n${t('share.template_question', { question })}\n\n${t('share.template_cards')}\n${cardNames}\n\n${t('share.template_oracle')}\n${cleanedInterpretation}\n\n─────────\n${t('share.template_footer')}`;
+  };
+
+  // 等待分享圖卡內所有塔羅牌圖片載入完成（最長等 2.5 秒），避免截圖出現空白牌面
+  const waitForNodeImages = async (container: HTMLElement) => {
+    const imgs = Array.from(container.querySelectorAll('img'));
+    await Promise.race([
+      Promise.all(
+        imgs.map((img) => {
+          if (img.complete && img.naturalWidth > 0) return Promise.resolve();
+          return new Promise<void>((resolve) => {
+            img.onload = () => resolve();
+            img.onerror = () => resolve();
+          });
+        })
+      ),
+      new Promise<void>((resolve) => setTimeout(resolve, 2500)),
+    ]);
+  };
+
+  // 📤 統一圖文合一分享：生成含牌面＋解讀重點的長圖卡，並同步帶出完整神諭文字
   const handleShare = async () => {
-    // 顯示分享卡片
+    if (isSharing) return;
+    setIsSharing(true);
+    hapticFeedback('light');
     setShowShareCard(true);
 
-    // 等待 DOM 渲染
-    await new Promise(resolve => setTimeout(resolve, 300));
-
+    // 等待隱藏圖卡掛載與圖片載入
+    await new Promise(resolve => setTimeout(resolve, 250));
     const node = shareCardRef.current;
+    const fullShareText = buildFullShareText();
+    const shareTitle = t('share.template_header');
+
     if (!node) {
       setShowShareCard(false);
+      setIsSharing(false);
       toast.error(t('main.generate_image_failed'));
       return;
     }
 
-    // 準備完整解讀文字
-    const cardNames = spread.map(s => {
-      const localizedPos = t(`spreads:positions.${s.positionId}`, s.position);
-      const localizedCard = t(`cards:cards.${s.card.id}.name`, s.card.nameZh);
-      const localizedReversed = s.isReversed ? t('share.reversed') : t('share.upright');
-      return `${localizedPos}: ${localizedCard}(${localizedReversed})`;
-    }).join('\n');
-
-    const fullInterpretation = messages.find(m => m.role === 'model')?.text || '';
-    // 清理 Markdown 標記
-    const cleanedInterpretation = fullInterpretation
-      .replace(/^#+\s+/gm, '【')
-      .replace(/\n#+\s+/g, '】\n\n【')
-      .replace(/\*\*/g, '')
-      .replace(/\*/g, '')
-      .replace(/---/g, '─────────')
-      // 移除 HTML 標籤
-      .replace(/<span[^>]*>/g, '「')
-      .replace(/<\/span>/g, '」')
-      .replace(/<[^>]+>/g, '')
-      .trim();
-
-    const fullShareText = `${t('share.template_header')}\n\n${t('share.template_question', { question })}\n\n${t('share.template_cards')}\n${cardNames}\n\n${t('share.template_oracle')}\n${cleanedInterpretation}\n\n─────────\n${t('share.template_footer')}`;
-
     try {
-      // 生成圖片
+      await waitForNodeImages(node);
+      await new Promise(resolve => setTimeout(resolve, 80));
+
+      // 生成高畫質圖文合一長圖卡
       const dataUrl = await toPng(node, {
         quality: 0.95,
         pixelRatio: 2,
-        backgroundColor: '#0a0505',
+        cacheBust: true,
+        backgroundColor: '#070815',
       });
 
-      // 轉換為 Blob
+      // 📱 原生行動端（Android / iOS）：直接喚起系統原生分享面板（圖卡 + 完整文字一起送出）
+      if (isNativePlatform()) {
+        const nativeRes = await shareNativeImageAndText(dataUrl, shareTitle, fullShareText);
+        if (nativeRes.shared || nativeRes.cancelled) {
+          return;
+        }
+        // 原生圖檔分享異常時，改用原生文字分享面板
+        const textFallback = await shareNativeText(shareTitle, fullShareText);
+        if (textFallback.shared || textFallback.cancelled) {
+          return;
+        }
+      }
+
+      // 🌐 網頁端：優先使用 Web Share API 同時分享圖檔 + 完整文字
       const response = await fetch(dataUrl);
       const blob = await response.blob();
       const file = new File([blob], 'aetheris-oracle.png', { type: 'image/png' });
 
-      // 嘗試使用 Web Share API 分享圖片 + 完整文字
       if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
         await navigator.share({
           files: [file],
-          title: 'Aetheris 塔羅神諭',
+          title: shareTitle,
           text: fullShareText,
         });
       } else {
-        // 降級：下載圖片 + 複製完整文字
+        // 桌機瀏覽器降級：自動下載神諭長圖卡 + 同步複製完整文字
         const link = document.createElement('a');
         link.download = 'aetheris-oracle.png';
         link.href = dataUrl;
         link.click();
-        // 同時複製完整文字到剪貼簿
-        await navigator.clipboard.writeText(fullShareText);
+        try {
+          await navigator.clipboard.writeText(fullShareText);
+        } catch { /* ignore clipboard permission error */ }
         toast.success(t('main.download_success'));
       }
-    } catch (err) {
+    } catch (err: any) {
+      const msg = String(err?.message || '').toLowerCase();
+      if (err?.name === 'AbortError' || msg.includes('cancel') || msg.includes('abort')) {
+        return;
+      }
       console.error('Share image failed:', err);
-      // 再次降級：只複製完整文字
-      await navigator.clipboard.writeText(fullShareText);
-      toast.error(t('main.generate_failed_copied'));
+      // 最終降級：原生先試純文字分享面板，否則複製剪貼簿
+      if (isNativePlatform()) {
+        const fallback = await shareNativeText(shareTitle, fullShareText);
+        if (fallback.shared || fallback.cancelled) return;
+      }
+      try {
+        await navigator.clipboard.writeText(fullShareText);
+        toast.error(t('main.generate_failed_copied'));
+      } catch {
+        toast.error(t('main.generate_image_failed'));
+      }
     } finally {
       setShowShareCard(false);
+      setIsSharing(false);
     }
   };
 
-  // 分享純文字（完整解讀）
-  const handleShareText = async () => {
-    const cardNames = spread.map(s => {
-      const localizedPos = t(`spreads:positions.${s.positionId}`, s.position);
-      const localizedCard = t(`cards:cards.${s.card.id}.name`, s.card.nameZh);
-      const localizedReversed = s.isReversed ? t('share.reversed') : t('share.upright');
-      return `${localizedPos}: ${localizedCard}(${localizedReversed})`;
-    }).join('\n');
-
-    const fullInterpretation = messages.find(m => m.role === 'model')?.text || '';
-    const cleanedInterpretation = fullInterpretation
-      .replace(/^#+\s+/gm, '【')
-      .replace(/\n#+\s+/g, '】\n\n【')
-      .replace(/\*\*/g, '')
-      .replace(/\*/g, '')
-      .replace(/---/g, '─────────')
-      // 移除 HTML 標籤
-      .replace(/<span[^>]*>/g, '「')
-      .replace(/<\/span>/g, '」')
-      .replace(/<[^>]+>/g, '')
-      .trim();
-
-    const fullShareText = `${t('share.template_header')}\n\n${t('share.template_question', { question })}\n\n${t('share.template_cards')}\n${cardNames}\n\n${t('share.template_oracle')}\n${cleanedInterpretation}\n\n─────────\n${t('share.template_footer')}`;
-
-    if (navigator.share) {
-      try {
-        await navigator.share({
-          title: 'Aetheris 塔羅神諭',
-          text: fullShareText,
-        });
-      } catch (err) {
-        console.warn('Share failed, copying to clipboard');
-        await navigator.clipboard.writeText(fullShareText);
-        toast.success(t('main.copied_to_clipboard'));
-      }
-    } else {
+  // 📋 輔助功能：僅複製完整解讀文字
+  const handleCopyReadingText = async () => {
+    const fullShareText = buildFullShareText();
+    try {
       await navigator.clipboard.writeText(fullShareText);
       toast.success(t('main.copied_to_clipboard'));
-    }
-  };
-
-  // 🆕 複製金句（設計藍圖：解讀金句卡自動生成概念的精簡版）
-  const handleShareQuote = async () => {
-    const fullInterpretation = messages.find(m => m.role === 'model')?.text || '';
-    // 提取第一張牌的標題作為金句來源
-    const firstCardLine = fullInterpretation.split('\n').find(l => l.startsWith('###')) || '';
-    const cleanedLine = firstCardLine
-      .replace(/^###\s*【(.+?)】(.+?)(?:\s*\(([^)]*)\))?\s*$/, '【$1】$2')
-      .replace(/\*\*/g, '')
-      .trim();
-    // 提取解讀第一段非空文字作為金句內容
-    const firstBody = fullInterpretation
-      .split('\n')
-      .filter(l => l.trim() && !l.startsWith('#') && l.trim() !== '---')
-      .find(l => l.length > 8) || '';
-
-    const quoteText = `${cleanedLine || t('share.template_header')}\n「${firstBody.slice(0, 80)}${firstBody.length > 80 ? '…' : ''}」\n\n— ${t('share.template_footer').split('\n')[0]}`;
-
-    try {
-      await navigator.clipboard.writeText(quoteText);
-      toast.success(t('main.copied_to_clipboard'));
-    } catch (err) {
-      console.warn('Quote copy failed:', err);
+    } catch {
       toast.error(t('main.copy_failed'));
     }
   };
@@ -1233,6 +1238,7 @@ const App: React.FC = () => {
             }))}
             question={question}
             interpretation={messages.find(m => m.role === 'model')?.text || ''}
+            getCardImageUrl={getCardImageUrl}
           />
         </div>
       )}
@@ -1913,44 +1919,35 @@ const App: React.FC = () => {
                   </div>
                 </div>
 
-                {/* 分享按鈕區域 */}
+                {/* 分享按鈕區域（整合圖卡與完整解讀一體分享） */}
                 <div className="mt-8 pt-8 border-t border-[#d4af37]/20 text-center">
                   <p className="text-[#d4af37]/60 font-cinzel text-sm tracking-widest uppercase mb-4">
                     {t('main.share')}
                   </p>
-                  <div className="flex justify-center gap-4">
+                  <div className="flex flex-wrap justify-center gap-3">
                     <button
                       onClick={handleShare}
-                      className="flex items-center gap-2 px-6 py-3 rounded-full border border-[#d4af37]/30 hover:bg-[#d4af37]/10 transition-all active:scale-95 group"
+                      disabled={isSharing}
+                      className="flex items-center gap-2.5 px-7 py-3.5 rounded-full gold-button text-black font-cinzel font-bold text-sm tracking-wider transition-all hover:scale-105 active:scale-95 disabled:opacity-60 shadow-lg shadow-amber-500/20"
                     >
-                      <svg className="w-5 h-5 text-[#d4af37]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
                       </svg>
-                      <span className="text-[#d4af37] font-cinzel text-sm">
-                        {t('main.share_image')}
+                      <span>
+                        {isSharing
+                          ? t('main.sharing_generating', { defaultValue: '正在生成神諭圖卡...' })
+                          : t('main.share_combined', { defaultValue: '分享神諭圖卡與解讀' })}
                       </span>
                     </button>
                     <button
-                      onClick={handleShareText}
-                      className="flex items-center gap-2 px-6 py-3 rounded-full border border-[#d4af37]/30 hover:bg-[#d4af37]/10 transition-all active:scale-95 group"
+                      onClick={handleCopyReadingText}
+                      disabled={isSharing}
+                      className="flex items-center gap-2 px-5 py-3.5 rounded-full border border-[#d4af37]/30 hover:bg-[#d4af37]/10 transition-all active:scale-95 text-[#d4af37] font-cinzel text-sm"
                     >
-                      <svg className="w-5 h-5 text-[#d4af37]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                      <svg className="w-4 h-4 text-[#d4af37]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
                       </svg>
-                      <span className="text-[#d4af37] font-cinzel text-sm">
-                        {t('main.share_text')}
-                      </span>
-                    </button>
-                    <button
-                      onClick={handleShareQuote}
-                      className="flex items-center gap-2 px-6 py-3 rounded-full border border-[#d4af37]/30 hover:bg-[#d4af37]/10 transition-all active:scale-95 group"
-                    >
-                      <svg className="w-5 h-5 text-[#d4af37]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M7.5 8.25h9m-9 3.75H12m-9.75 1.51c0 1.6 1.123 2.994 2.707 3.227 1.087.16 2.185.283 3.293.369V21l4.076-4.076a1.526 1.526 0 011.037-.443 48.282 48.282 0 005.68-.494c1.584-.233 2.707-1.626 2.707-3.228V6.741c0-1.602-1.123-2.995-2.707-3.228A48.394 48.394 0 0012 3c-2.392 0-4.744.175-7.043.513C3.373 3.746 2.25 5.14 2.25 6.741v6.018z" />
-                      </svg>
-                      <span className="text-[#d4af37] font-cinzel text-sm">
-                        {t('main.share_quote')}
-                      </span>
+                      <span>{t('main.copy_full_text', { defaultValue: '複製文字' })}</span>
                     </button>
                   </div>
                 </div>
