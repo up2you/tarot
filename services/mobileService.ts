@@ -184,16 +184,15 @@ export const shareNativePdf = async (
         ]);
 
         const safeName = fileName.endsWith('.pdf') ? fileName : `${fileName}.pdf`;
-        const uniquePath = `${Date.now()}-${safeName}`;
 
         await Filesystem.writeFile({
-            path: uniquePath,
+            path: safeName,
             data: base64Pdf,
             directory: Directory.Cache,
         });
 
         const { uri } = await Filesystem.getUri({
-            path: uniquePath,
+            path: safeName,
             directory: Directory.Cache,
         });
 

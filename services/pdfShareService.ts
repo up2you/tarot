@@ -145,8 +145,8 @@ export async function generateOraclePdf(container: HTMLElement): Promise<Generat
     paintPageFooters(pdf, totalPages);
 
     const now = new Date();
-    const ymd = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
-    const fileName = `Aetheris-Tarot-${ymd}.pdf`;
+    const mmdd = `${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
+    const fileName = `Aetheris-Oracle-${mmdd}.pdf`;
 
     const dataUri = pdf.output('datauristring');
     const base64 = dataUri.includes(',') ? dataUri.split(',')[1] : dataUri;
