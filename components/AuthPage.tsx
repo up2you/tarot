@@ -14,7 +14,6 @@ import {
 
 import { CosmicBackground } from './tarot/CosmicBackground';
 import { TarotLogo } from './tarot/TarotLogo';
-import { TarotCardsDisplay } from './tarot/TarotCard';
 import { LoginCard } from './auth/LoginCard';
 import LegalModal, { LegalDocType } from './LegalModal';
 import { LanguageSelector } from './auth/LanguageSelector';
@@ -207,17 +206,76 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onAuthSuccess, initialMode =
             <main className="relative z-10 w-full max-w-[1280px] mx-auto px-4 sm:px-8 py-4 sm:py-8 my-auto flex-1 flex items-center justify-center">
                 <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
                     
-                    {/* 左側：塔羅品牌視覺與卡牌 Display (僅在桌面版 lg 以上顯示，手機版隱藏) */}
-                    <div className="hidden lg:flex lg:col-span-7 flex-col items-center justify-center text-center py-2 lg:py-6">
+                    {/* 左側：Aetheris 品牌形象主視覺與星穹聖殿介紹 (桌面版完整呈現) */}
+                    <div className="hidden lg:flex lg:col-span-7 flex-col items-center justify-center text-center py-2 lg:py-4">
                         {/* 品牌標誌與標題 */}
                         <TarotLogo />
 
-                        {/* 三張塔羅卡 DOM 展示 (THE MOON, THE STAR, THE SUN) */}
-                        <TarotCardsDisplay />
+                        {/* Aetheris 星穹聖殿品牌主視覺卡 */}
+                        <div className="relative w-full max-w-[600px] mt-6 mb-5 rounded-2xl overflow-hidden border border-[#D4AF37]/40 bg-[#0A0D22]/80 shadow-[0_24px_65px_rgba(0,0,0,0.75),0_0_35px_rgba(212,175,55,0.12)] group">
+                            <div className="relative aspect-[16/9] w-full overflow-hidden">
+                                <img
+                                    src="/aetheris-sanctuary-hero.webp"
+                                    alt="Aetheris Celestial Tarot Sanctuary"
+                                    className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-[1.03]"
+                                />
+                                {/* 柔和底部漸層，讓品牌敘事文案清晰浮現 */}
+                                <div className="absolute inset-0 bg-gradient-to-t from-[#070A1A] via-[#070A1A]/35 to-transparent" />
+                                <div className="absolute inset-x-0 bottom-0 px-6 pb-4 pt-8 text-left">
+                                    <p className="text-[11px] font-cinzel tracking-[0.28em] text-[#D4AF37]/90 uppercase mb-1">
+                                        ✦ {t('auth.brand_story_badge', { defaultValue: 'THE CELESTIAL SANCTUARY' })}
+                                    </p>
+                                    <p className="text-[#F6E7B7]/95 font-lora italic text-sm leading-relaxed drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]">
+                                        {t('auth.brand_story', { defaultValue: '在星穹聖殿的穹頂之下，古老大阿爾卡納化作微光；每一次凝神抽牌，皆是與內在直覺的靜謐對話。' })}
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* 三大核心體驗特色亮點 */}
+                        <div className="grid grid-cols-3 gap-3 w-full max-w-[600px] text-left">
+                            {[
+                                {
+                                    icon: '✦',
+                                    title: t('auth.pillar_1_title', { defaultValue: '13 種專業牌陣' }),
+                                    desc: t('auth.pillar_1_desc', { defaultValue: '每日指引、時間之流、凱爾特十字與年度運勢' }),
+                                },
+                                {
+                                    icon: '🔮',
+                                    title: t('auth.pillar_2_title', { defaultValue: '神諭典籍 × AI' }),
+                                    desc: t('auth.pillar_2_desc', { defaultValue: '融合經典塔羅原型與個人化深度解析報告' }),
+                                },
+                                {
+                                    icon: '🎴',
+                                    title: t('auth.pillar_3_title', { defaultValue: '典藏牌組與 PDF' }),
+                                    desc: t('auth.pillar_3_desc', { defaultValue: '自由切換花樣牌面，一鍵輸出高清 PDF 收藏' }),
+                                },
+                            ].map((item, idx) => (
+                                <div
+                                    key={idx}
+                                    className="rounded-xl px-3.5 py-3 bg-[#10132B]/70 border border-[#D4AF37]/25 backdrop-blur-md hover:border-[#D4AF37]/50 transition-colors"
+                                >
+                                    <div className="flex items-center gap-1.5 mb-1">
+                                        <span className="text-[#D4AF37] text-xs">{item.icon}</span>
+                                        <span className="text-[#F6E7B7] font-bold text-xs tracking-wide">{item.title}</span>
+                                    </div>
+                                    <p className="text-gray-300/80 text-[11px] leading-relaxed">
+                                        {item.desc}
+                                    </p>
+                                </div>
+                            ))}
+                        </div>
                     </div>
 
-                    {/* 右側：登入 Card Shell (Col 5 on LG) */}
+                    {/* 右側：登入 Card Shell (Col 5 on LG；手機版上方同步展示精簡 Aetheris 品牌標誌) */}
                     <div className="lg:col-span-5 flex flex-col justify-center items-center w-full py-2">
+                        <div className="lg:hidden mb-5 w-full max-w-md flex flex-col items-center text-center">
+                            <TarotLogo compact />
+                            <p className="mt-2.5 px-4 text-xs text-[#F6E7B7]/75 font-lora italic leading-relaxed">
+                                {t('auth.brand_story_short', { defaultValue: '在星穹之下，以古老塔羅智慧照見內心的答案。' })}
+                            </p>
+                        </div>
+
                         <LoginCard
                             mode={mode}
                             setMode={setMode}

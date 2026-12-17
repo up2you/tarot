@@ -59,7 +59,17 @@
     "terms_prefix": "ログインすることで、当社の",
     "terms_service": "利用規約",
     "terms_and": "および",
-    "privacy_policy": "プライバシーポリシー"
+    "privacy_policy": "プライバシーポリシー",
+    "brand_tagline": "星穹の神託聖殿・運命の神秘をひらく",
+    "brand_story_badge": "THE CELESTIAL SANCTUARY",
+    "brand_story": "星穹の聖殿のもと、古の大アルカナが星光となって目覚めます。カードを引くひとときは、内なる直感との静かな対話。",
+    "brand_story_short": "星降る聖殿で、古のタロットが心の答えを照らします。",
+    "pillar_1_title": "13種の本格スプレッド",
+    "pillar_1_desc": "今日の導き・過去現在未来・ケルト十字・年間運勢",
+    "pillar_2_title": "神託の書 × AI 深層鑑定",
+    "pillar_2_desc": "伝統的な象徴解釈とパーソナル AI リーディングを融合",
+    "pillar_3_title": "限定デッキ＆PDF保存",
+    "pillar_3_desc": "お気に入りのカードに着せ替え、高精細PDFでシェア"
   },
   "main": {
     "click_to_change_spread": "クリックして展開を変更",

@@ -59,7 +59,17 @@
     "terms_prefix": "登入即表示您同意我們的",
     "terms_service": "服務條款",
     "terms_and": " 和 ",
-    "privacy_policy": "隱私政策"
+    "privacy_policy": "隱私政策",
+    "brand_tagline": "星穹神諭聖殿 · 探索命運的奧秘",
+    "brand_story_badge": "THE CELESTIAL SANCTUARY",
+    "brand_story": "在星穹聖殿的穹頂之下，古老大阿爾卡納化作微光；每一次凝神抽牌，皆是與內在直覺的靜謐對話。",
+    "brand_story_short": "在星穹之下，以古老塔羅智慧照見內心的答案。",
+    "pillar_1_title": "13 種專業牌陣",
+    "pillar_1_desc": "涵蓋每日指引、時間之流、凱爾特十字與年度運勢",
+    "pillar_2_title": "神諭典籍 × AI",
+    "pillar_2_desc": "融合經典塔羅原型與個人化深度解析報告",
+    "pillar_3_title": "典藏牌組與 PDF",
+    "pillar_3_desc": "自由切換花樣牌面，一鍵輸出高清 PDF 收藏"
   },
   "main": {
     "click_to_change_spread": "點擊此處可更換牌陣",

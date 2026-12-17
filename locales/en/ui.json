@@ -59,7 +59,17 @@
     "terms_prefix": "By logging in, you agree to our",
     "terms_service": "Terms of Service",
     "terms_and": " and ",
-    "privacy_policy": "Privacy Policy"
+    "privacy_policy": "Privacy Policy",
+    "brand_tagline": "Celestial Tarot Sanctuary · Unveil Your Destiny",
+    "brand_story_badge": "THE CELESTIAL SANCTUARY",
+    "brand_story": "Beneath the vault of the celestial sanctuary, timeless Major Arcana awaken in starlight—every draw is a quiet dialogue with your inner wisdom.",
+    "brand_story_short": "Beneath the starlit vault, awaken timeless tarot clarity within.",
+    "pillar_1_title": "13 Sacred Spreads",
+    "pillar_1_desc": "Daily Guidance, Time Flow, Celtic Cross & Year Ahead",
+    "pillar_2_title": "Oracle × Deep AI",
+    "pillar_2_desc": "Classic tarot archetypes paired with personal AI insight",
+    "pillar_3_title": "Decks & PDF Export",
+    "pillar_3_desc": "Switch custom art decks & share crisp multi-page PDFs"
   },
   "main": {
     "click_to_change_spread": "Click here to change spread",

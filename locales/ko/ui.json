@@ -59,7 +59,17 @@
     "terms_prefix": "로그인하면 당사의 ",
     "terms_service": "서비스 약관",
     "terms_and": " 및 ",
-    "privacy_policy": "개인정보 처리방침"
+    "privacy_policy": "개인정보 처리방침",
+    "brand_tagline": "별빛 신탁 성전 · 운명의 신비를 열다",
+    "brand_story_badge": "THE CELESTIAL SANCTUARY",
+    "brand_story": "별빛 성전의 돔 아래, 고대 메이저 아르카나가 은은한 빛으로 깨어납니다. 카드를 뽑는 모든 순간은 내면의 직관과 나누는 고요한 대화입니다.",
+    "brand_story_short": "별빛 아래 고대 타로의 지혜로 마음속 해답을 비춰보세요.",
+    "pillar_1_title": "13종 전문 스프레드",
+    "pillar_1_desc": "오늘의 지침, 시간의 흐름, 켈틱 크로스, 연간 운세",
+    "pillar_2_title": "신탁 아카이브 × AI",
+    "pillar_2_desc": "전통 타로 원형과 개인 맞춤형 AI 심층 리딩 결합",
+    "pillar_3_title": "컬렉션 덱 & PDF 공유",
+    "pillar_3_desc": "다양한 타로 덱 자유 전환 및 고화질 PDF 리포트 저장"
   },
   "main": {
     "click_to_change_spread": "클릭하여 스프레드 변경",
