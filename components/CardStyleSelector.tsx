@@ -178,9 +178,11 @@ const CardStyleSelector: React.FC<CardStyleSelectorProps> = ({
                                             <p className="text-white font-bold text-sm truncate">
                                                 {displayName}
                                             </p>
-                                            <p className="text-gray-400 text-[11px] truncate mt-0.5">
-                                                {isChinese ? style.name_en : style.name_zh}
-                                            </p>
+                                            {isChinese && style.name_en && style.name_en !== displayName && (
+                                                <p className="text-gray-400 text-[11px] truncate mt-0.5">
+                                                    {style.name_en}
+                                                </p>
+                                            )}
                                         </div>
                                         <div className="mt-2 flex items-center justify-between">
                                             <span className="text-[11px] text-emerald-400">

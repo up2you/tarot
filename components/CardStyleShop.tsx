@@ -50,7 +50,122 @@ const CardStyleShop: React.FC<CardStyleShopProps> = ({
     const [userId, setUserId] = useState<string | null>(null);
 
     const isChinese = i18n.language === 'zh-TW' || i18n.language === 'zh-CN';
+    const isJa = i18n.language?.startsWith('ja');
+    const isKo = i18n.language?.startsWith('ko');
+    const isZhCN = i18n.language === 'zh-CN';
     const isNative = isNativePlatform();
+
+    // 5 語系商店輔助文案（消除非中文語系中的硬編碼中文字與日韓語系殘留英文）
+    const L = useMemo(() => {
+        if (isZhCN) {
+            return {
+                activeDeckLabel: '当前使用中牌组',
+                activeDeckHint: '点击下方已拥有的牌组即可立即套用至所有占卜与每日卡',
+                switchFailed: '切换失败，请确认已拥有此牌组',
+                restoring: '正在恢复购买...',
+                restoreBtn: '🔄 恢复购买',
+                emptyCategory: '此分类目前尚无已上架的牌面风格，敬请期待！',
+                cardBackTitle: '牌背设计',
+                tapToPreview: '点击翻牌试阅',
+                previewBuy: '试阅 / 购买',
+                flipHint: '点击翻面预览牌背／牌面',
+                flipToFront: '翻看牌面图案',
+                flipToBack: '翻看专属牌背',
+                closePreview: '关闭预览',
+                featArcana: '22 张大阿尔卡纳全套',
+                featBack: '专属主题牌背',
+                featSwitch: '随时自由切换',
+                cardBackShort: '牌背',
+                processing: '处理中...',
+            };
+        }
+        if (isChinese) {
+            return {
+                activeDeckLabel: '目前使用中牌組',
+                activeDeckHint: '點擊下方已擁有的牌組即可立即套用至所有占卜與每日卡',
+                switchFailed: '切換失敗，請確認已擁有此牌組',
+                restoring: '正在恢復購買...',
+                restoreBtn: '🔄 恢復購買',
+                emptyCategory: '此分類目前尚無已上架的牌面風格，敬請期待！',
+                cardBackTitle: '牌背設計',
+                tapToPreview: '點擊翻牌試閱',
+                previewBuy: '試閱 / 購買',
+                flipHint: '點擊翻面預覽牌背／牌面',
+                flipToFront: '翻看牌面圖案',
+                flipToBack: '翻看專屬牌背',
+                closePreview: '關閉預覽',
+                featArcana: '22 張大阿爾卡納全套',
+                featBack: '專屬主題牌背',
+                featSwitch: '隨時自由切換',
+                cardBackShort: '牌背',
+                processing: '處理中...',
+            };
+        }
+        if (isJa) {
+            return {
+                activeDeckLabel: '使用中のデッキ',
+                activeDeckHint: '所有済みデッキをタップするとすべての占いに即時適用されます',
+                switchFailed: '切り替えに失敗しました。所有状態をご確認ください',
+                restoring: '購入を復元中...',
+                restoreBtn: '🔄 購入を復元',
+                emptyCategory: 'このカテゴリーのデッキはまだありません。お楽しみに！',
+                cardBackTitle: 'カード裏面デザイン',
+                tapToPreview: 'タップしてプレビュー',
+                previewBuy: 'プレビュー / 購入',
+                flipHint: 'タップして表裏を切り替え',
+                flipToFront: '表面を見る',
+                flipToBack: '専用裏面を見る',
+                closePreview: '閉じる',
+                featArcana: '大アルカナ全 22 枚セット',
+                featBack: '専用テーマ裏面',
+                featSwitch: 'いつでも自由に切替',
+                cardBackShort: '裏面',
+                processing: '処理中...',
+            };
+        }
+        if (isKo) {
+            return {
+                activeDeckLabel: '현재 사용 중인 덱',
+                activeDeckHint: '보유한 덱을 탭하면 모든 스프레드에 즉시 적용됩니다',
+                switchFailed: '전환에 실패했습니다. 보유 여부를 확인해 주세요',
+                restoring: '구매 복원 중...',
+                restoreBtn: '🔄 구매 복원',
+                emptyCategory: '이 카테고리에 등록된 덱이 아직 없습니다.',
+                cardBackTitle: '카드 뒷면 디자인',
+                tapToPreview: '탭하여 미리보기',
+                previewBuy: '미리보기 / 구매',
+                flipHint: '탭하여 앞면/뒷면 전환',
+                flipToFront: '앞면 보기',
+                flipToBack: '전용 뒷면 보기',
+                closePreview: '닫기',
+                featArcana: '메이저 아르카나 22장 전체',
+                featBack: '전용 테마 카드 뒷면',
+                featSwitch: '언제든 자유롭게 전환',
+                cardBackShort: '뒷면',
+                processing: '처리 중...',
+            };
+        }
+        return {
+            activeDeckLabel: 'ACTIVE TAROT DECK',
+            activeDeckHint: 'Tap any owned deck below to switch instantly across all spreads',
+            switchFailed: 'Unable to switch to this deck',
+            restoring: 'Restoring...',
+            restoreBtn: '🔄 Restore Purchases',
+            emptyCategory: 'No decks available in this category yet.',
+            cardBackTitle: 'Card Back',
+            tapToPreview: 'Tap to preview',
+            previewBuy: 'Preview',
+            flipHint: 'Click to flip front/back',
+            flipToFront: 'Flip to Card Front',
+            flipToBack: 'Flip to Card Back',
+            closePreview: 'Close preview',
+            featArcana: 'All 22 Major Arcana',
+            featBack: 'Custom Card Back',
+            featSwitch: 'Switch Anytime',
+            cardBackShort: 'Card Back',
+            processing: 'Processing...',
+        };
+    }, [isChinese, isZhCN, isJa, isKo]);
 
     useEffect(() => {
         loadData();
@@ -215,7 +330,7 @@ const CardStyleShop: React.FC<CardStyleShopProps> = ({
             } else {
                 setMessage({
                     type: 'error',
-                    text: isChinese ? '切換失敗，請確認已擁有此牌組' : 'Unable to switch to this deck',
+                    text: L.switchFailed,
                 });
             }
         } finally {
@@ -341,9 +456,7 @@ const CardStyleShop: React.FC<CardStyleShopProps> = ({
                                 disabled={isRestoring}
                                 className="px-4 py-1.5 rounded-full bg-gray-800/80 border border-gray-600 text-gray-300 hover:text-white text-xs disabled:opacity-50"
                             >
-                                {isRestoring
-                                    ? (isChinese ? '正在恢復購買...' : 'Restoring...')
-                                    : (isChinese ? '🔄 恢復購買（Restore Purchases）' : '🔄 Restore Purchases')}
+                                {isRestoring ? L.restoring : L.restoreBtn}
                             </button>
                         </div>
                     )}
@@ -363,7 +476,7 @@ const CardStyleShop: React.FC<CardStyleShopProps> = ({
                                 )}
                                 <div>
                                     <p className="text-[11px] uppercase tracking-widest text-[#d4af37]/70 font-cinzel">
-                                        {isChinese ? '目前使用中牌組' : 'ACTIVE TAROT DECK'}
+                                        {L.activeDeckLabel}
                                     </p>
                                     <p className="text-white font-bold text-base sm:text-lg">
                                         {activeStyleObj ? getLocalizedStyleName(activeStyleObj, i18n.language) : 'Classic'}
@@ -371,9 +484,7 @@ const CardStyleShop: React.FC<CardStyleShopProps> = ({
                                 </div>
                             </div>
                             <p className="text-xs text-gray-400">
-                                {isChinese
-                                    ? '點擊下方已擁有的牌組即可立即套用至所有占卜與每日卡'
-                                    : 'Tap any owned deck below to switch instantly across all spreads'}
+                                {L.activeDeckHint}
                             </p>
                         </div>
 
@@ -461,14 +572,15 @@ const CardStyleShop: React.FC<CardStyleShopProps> = ({
                     <div className="text-center py-16 bg-gray-900/50 rounded-2xl border border-gray-800">
                         <div className="text-5xl mb-3">🎴</div>
                         <p className="text-gray-400">
-                            {isChinese ? '此分類目前尚無已上架的牌面風格，敬請期待！' : 'No decks available in this category yet.'}
+                            {L.emptyCategory}
                         </p>
                     </div>
                 ) : (
                     <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-5">
                         {filteredStyles.map((style) => {
                             const displayName = getLocalizedStyleName(style, i18n.language);
-                            const subName = isChinese ? style.name_en : style.name_zh;
+                            // 僅在中文模式下附帶英文副標；英文／日文／韓文模式絕不顯示中文副標
+                            const subName = isChinese && style.name_en && style.name_en !== displayName ? style.name_en : null;
                             const isActive = activeStyleKey === style.style_key;
                             const isBusy = switchingKey === style.style_key || purchasingKey === style.style_key;
                             const previewUrl = resolveStylePreviewUrl(style);
@@ -539,7 +651,7 @@ const CardStyleShop: React.FC<CardStyleShopProps> = ({
                                         {/* 牌背縮圖 */}
                                         <div
                                             className="absolute bottom-2.5 right-2.5 w-10 h-15 rounded-md overflow-hidden border border-[#d4af37]/75 shadow-lg bg-black/70"
-                                            title={isChinese ? '牌背設計' : 'Card Back'}
+                                            title={L.cardBackTitle}
                                         >
                                             <img
                                                 src={backUrl}
@@ -551,7 +663,7 @@ const CardStyleShop: React.FC<CardStyleShopProps> = ({
 
                                         {/* 試閱提示 */}
                                         <div className="absolute bottom-2.5 left-2.5 px-2 py-0.5 rounded-full bg-black/65 text-[10px] text-gray-200 backdrop-blur-sm opacity-0 group-hover:opacity-100 transition-opacity">
-                                            👁️ {isChinese ? '點擊翻牌試閱' : 'Tap to preview'}
+                                            👁️ {L.tapToPreview}
                                         </div>
                                     </div>
 
@@ -605,7 +717,7 @@ const CardStyleShop: React.FC<CardStyleShopProps> = ({
                                                         }}
                                                         className="shrink-0 px-3 py-1.5 rounded-lg bg-[#d4af37]/20 hover:bg-[#d4af37] text-[#f3e5ab] hover:text-black border border-[#d4af37]/40 text-xs font-bold transition-colors"
                                                     >
-                                                        {isChinese ? '試閱 / 購買' : 'Preview'}
+                                                        {L.previewBuy}
                                                     </button>
                                                 </>
                                             )}
@@ -638,7 +750,7 @@ const CardStyleShop: React.FC<CardStyleShopProps> = ({
                                     <div
                                         onClick={() => setPreviewShowBack((prev) => !prev)}
                                         className="relative w-52 h-80 sm:w-56 sm:h-[22rem] cursor-pointer select-none perspective-3000"
-                                        title={isChinese ? '點擊翻面預覽牌背／牌面' : 'Click to flip front/back'}
+                                        title={L.flipHint}
                                     >
                                         <div
                                             className={`card-inner ${!previewShowBack ? 'card-flipped' : ''} shadow-[0_20px_50px_rgba(0,0,0,0.85)]`}
@@ -667,9 +779,7 @@ const CardStyleShop: React.FC<CardStyleShopProps> = ({
                                         onClick={() => setPreviewShowBack((prev) => !prev)}
                                         className="mt-4 px-4 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-[#f3e5ab] text-xs border border-[#d4af37]/30 transition-colors"
                                     >
-                                        🔄 {previewShowBack
-                                            ? (isChinese ? '翻看牌面圖案' : 'Flip to Card Front')
-                                            : (isChinese ? '翻看專屬牌背' : 'Flip to Card Back')}
+                                        🔄 {previewShowBack ? L.flipToFront : L.flipToBack}
                                     </button>
                                 </div>
 
@@ -681,38 +791,38 @@ const CardStyleShop: React.FC<CardStyleShopProps> = ({
                                                 <h2 className="text-2xl font-cinzel font-bold text-[#f3e5ab]">
                                                     {getLocalizedStyleName(previewStyle, i18n.language)}
                                                 </h2>
-                                                <p className="text-gray-400 text-sm">
-                                                    {isChinese ? previewStyle.name_en : previewStyle.name_zh}
-                                                </p>
+                                                {isChinese && previewStyle.name_en && (
+                                                    <p className="text-gray-400 text-sm">
+                                                        {previewStyle.name_en}
+                                                    </p>
+                                                )}
                                             </div>
                                             <button
                                                 onClick={() => setPreviewStyle(null)}
-                                                aria-label="關閉預覽"
+                                                aria-label={L.closePreview}
                                                 className="w-8 h-8 rounded-full bg-white/5 hover:bg-white/15 text-gray-400 hover:text-white flex items-center justify-center text-lg"
                                             >
                                                 ✕
                                             </button>
                                         </div>
 
-                                        {/* 簡介 */}
-                                        {(isChinese ? previewStyle.description_zh : (previewStyle.description_en || previewStyle.description_zh)) && (
+                                        {/* 簡介（非中文語系僅顯示英文簡介，不回退中文避免洩漏） */}
+                                        {(isChinese ? previewStyle.description_zh : previewStyle.description_en) && (
                                             <p className="text-gray-300 text-sm leading-relaxed mb-4">
-                                                {isChinese
-                                                    ? previewStyle.description_zh
-                                                    : (previewStyle.description_en || previewStyle.description_zh)}
+                                                {isChinese ? previewStyle.description_zh : previewStyle.description_en}
                                             </p>
                                         )}
 
                                         {/* 內容包含說明 */}
                                         <div className="flex flex-wrap gap-2 mb-4 text-[11px]">
                                             <span className="px-2.5 py-1 rounded-full bg-white/5 border border-white/10 text-gray-300">
-                                                🎴 {isChinese ? '22 張大阿爾卡納全套' : 'All 22 Major Arcana'}
+                                                🎴 {L.featArcana}
                                             </span>
                                             <span className="px-2.5 py-1 rounded-full bg-white/5 border border-white/10 text-gray-300">
-                                                🔮 {isChinese ? '專屬主題牌背' : 'Custom Card Back'}
+                                                🔮 {L.featBack}
                                             </span>
                                             <span className="px-2.5 py-1 rounded-full bg-white/5 border border-white/10 text-gray-300">
-                                                ♾️ {isChinese ? '隨時自由切換' : 'Switch Anytime'}
+                                                ♾️ {L.featSwitch}
                                             </span>
                                         </div>
 
@@ -753,7 +863,7 @@ const CardStyleShop: React.FC<CardStyleShopProps> = ({
                                                                 ? 'border-[#d4af37] scale-105 shadow-md'
                                                                 : 'border-gray-700 opacity-75 hover:opacity-100'
                                                         }`}
-                                                        title={isChinese ? '牌背' : 'Card Back'}
+                                                        title={L.cardBackShort}
                                                     >
                                                         <img
                                                             src={resolveStyleBackUrl(previewStyle.style_key)}
@@ -815,7 +925,7 @@ const CardStyleShop: React.FC<CardStyleShopProps> = ({
                                                         className="px-6 py-2.5 bg-gradient-to-r from-[#d4af37] to-amber-400 hover:brightness-110 text-black font-bold rounded-xl text-sm transition-all shadow-lg disabled:opacity-50"
                                                     >
                                                         {purchasingKey === previewStyle.style_key
-                                                            ? (isChinese ? '處理中...' : 'Processing...')
+                                                            ? L.processing
                                                             : t('card_style_shop.buy_unlock')}
                                                     </button>
                                                 )}

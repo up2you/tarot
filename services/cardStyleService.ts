@@ -167,14 +167,27 @@ export const resolveStyleSampleUrls = (
 };
 
 /**
- * 取得風格的顯示名稱（依語系）
+ * 取得風格的顯示名稱（依語系，非中文語系絕不洩漏中文字）
  */
 export const getLocalizedStyleName = (
     style: Pick<CardStyle, 'name_zh' | 'name_en' | 'style_key'>,
     language: string
 ): string => {
-    const isChinese = language === 'zh-TW' || language === 'zh-CN';
-    return isChinese ? (style.name_zh || style.name_en || style.style_key) : (style.name_en || style.name_zh || style.style_key);
+    const lang = (language || 'zh-TW').toLowerCase();
+    if (lang.startsWith('zh')) {
+        return style.name_zh || style.name_en || style.style_key;
+    }
+    if (style.style_key === 'classic') {
+        if (lang.startsWith('ja')) return 'クラシック・ライダー';
+        if (lang.startsWith('ko')) return '클래식 라이더-웨이트';
+    }
+    if (style.name_en && style.name_en.trim()) {
+        return style.name_en.trim();
+    }
+    // 備援：將 style_key 格式化為可讀英文標題（避免非中文語系洩漏 name_zh）
+    return style.style_key
+        .replace(/[_-]+/g, ' ')
+        .replace(/\b\w/g, (c) => c.toUpperCase());
 };
 
 // ============================================
