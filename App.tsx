@@ -1686,6 +1686,7 @@ const App: React.FC = () => {
       {currentPage === 'main' && appState === AppState.SELECT_SPREAD && currentUser && (
         <SpreadSelector
           isVip={Boolean(currentUser.isVip || (currentUser.creditsBalance || 0) > 0)}
+          selectedSpreadId={selectedSpreadId}
           onSelectSpread={handleSelectSpread}
           onRequireUpgrade={() => {
             setShowUpgradeModal(true);
@@ -1821,12 +1822,15 @@ const App: React.FC = () => {
               />
             </Suspense>
           ) : (
-            /* 預設格子佈局 */
-            <div className={`grid gap-4 md:gap-10 w-full min-h-[300px] md:min-h-[400px] mb-2 pt-12 md:pt-0 justify-items-center ${spread.length <= 3 ? 'grid-cols-3' :
-              spread.length === 4 ? 'grid-cols-2 md:grid-cols-4' :
-                spread.length <= 5 ? 'grid-cols-3 md:grid-cols-5' :
-                  spread.length <= 6 ? 'grid-cols-3 md:grid-cols-3' :
-                    'grid-cols-3 md:grid-cols-4'
+            /* 預設格子佈局（單張牌／雙張牌強制置中，避免 1 張牌掉到 3 欄網格最左邊） */
+            <div className={`grid gap-4 md:gap-10 w-full min-h-[300px] md:min-h-[400px] mb-2 pt-12 md:pt-0 justify-items-center ${
+              spread.length === 1 ? 'grid-cols-1 max-w-sm mx-auto' :
+                spread.length === 2 ? 'grid-cols-2 max-w-xl mx-auto' :
+                  spread.length === 3 ? 'grid-cols-3' :
+                    spread.length === 4 ? 'grid-cols-2 md:grid-cols-4' :
+                      spread.length <= 5 ? 'grid-cols-3 md:grid-cols-5' :
+                        spread.length <= 6 ? 'grid-cols-3 md:grid-cols-3' :
+                          'grid-cols-3 md:grid-cols-4'
               }`}>
               {spread.map((s, idx) => (
                 <div
@@ -1854,7 +1858,7 @@ const App: React.FC = () => {
                     isFlipped={isFlipped[idx]}
                     isReversed={s.isReversed}
                     onClick={() => flipCard(idx)}
-                    size={isMobile ? 'sm' : (spread.length > 5 ? 'sm' : 'lg')}
+                    size={spread.length === 1 ? 'lg' : (isMobile ? 'sm' : (spread.length > 5 ? 'sm' : 'lg'))}
                     customBack={getBackImageUrl() || cardBackImage}
                     showNameLabel={displaySettings.showCardNameLabel}
                   />
