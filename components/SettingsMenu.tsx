@@ -16,12 +16,14 @@ interface SettingsMenuProps {
     activeDeckName?: string;
     ownedDeckCount?: number;
     onOpenDeckSwitcher?: () => void;
+    currentUserEmail?: string | null;
 }
 
 const SettingsMenu: React.FC<SettingsMenuProps> = ({
     activeDeckName,
     ownedDeckCount,
     onOpenDeckSwitcher,
+    currentUserEmail,
 }) => {
   const { t, i18n } = useTranslation();
     const { currentTheme, setTheme, themes } = useTheme();
@@ -37,13 +39,37 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({
             return;
         }
         const normalized = email.trim().toLowerCase();
-        const dbAllowed = await isAdminEmail(normalized);
-        setIsAdmin(dbAllowed || normalized === 'alexintab@gmail.com');
+        if (normalized === 'alexintab@gmail.com') {
+            setIsAdmin(true);
+        }
+        try {
+            const dbAllowed = await isAdminEmail(normalized);
+            setIsAdmin(dbAllowed || normalized === 'alexintab@gmail.com');
+        } catch {
+            setIsAdmin(normalized === 'alexintab@gmail.com');
+        }
     };
+
+    // 同步來自 App.tsx 的登入者信箱（避免 getUser() 網路延遲或時序差導致管理員入口未即時出現）
+    useEffect(() => {
+        if (currentUserEmail) {
+            setIsLoggedIn(true);
+            setUserEmail(currentUserEmail);
+            void checkAdminStatus(currentUserEmail);
+        }
+    }, [currentUserEmail]);
 
     // 檢查登入狀態
     useEffect(() => {
         const checkAuth = async () => {
+            const { data: { session } } = await supabase.auth.getSession();
+            const sessionEmail = session?.user?.email || currentUserEmail || null;
+            if (sessionEmail) {
+                setIsLoggedIn(true);
+                setUserEmail(sessionEmail);
+                await checkAdminStatus(sessionEmail);
+                return;
+            }
             const { data: { user } } = await supabase.auth.getUser();
             if (user) {
                 setIsLoggedIn(true);
@@ -197,14 +223,25 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({
                                     <span className="text-sm text-[#d4af37]">{t('settings.upgrade_vip')}</span>
                                 </a>
 
-                                {/* 🔒 後台管理 - 僅 Web 版管理員可見（同分頁跳轉，避免被瀏覽器擋彈窗） */}
-                                {isAdmin && !isNativePlatform() && (
+                                {/* 🔒 後台管理 - 僅管理員可見（Web 同分頁跳轉 /admin；行動端 App 透過系統瀏覽器開啟網頁版後台） */}
+                                {isAdmin && (
                                     <a
                                         href="/admin"
-                                        onClick={(e) => {
+                                        onClick={async (e) => {
                                             e.preventDefault();
                                             setIsOpen(false);
-                                            window.location.href = '/admin';
+                                            if (isNativePlatform()) {
+                                                const siteUrl = (import.meta.env.VITE_SITE_URL || 'https://www.majorarcana.app').replace(/\/$/, '');
+                                                const adminUrl = `${siteUrl}/admin`;
+                                                try {
+                                                    const { Browser } = await import('@capacitor/browser');
+                                                    await Browser.open({ url: adminUrl });
+                                                } catch {
+                                                    window.open(adminUrl, '_blank', 'noopener,noreferrer');
+                                                }
+                                            } else {
+                                                window.location.href = '/admin';
+                                            }
                                         }}
                                         className="w-full p-2.5 rounded-xl text-left transition-all flex items-center gap-3 bg-[#d4af37]/10 border border-[#d4af37]/30 hover:bg-[#d4af37]/20"
                                     >

@@ -1262,6 +1262,7 @@ const App: React.FC = () => {
           activeDeckName={getLocalizedStyleName(currentStyle, i18n.language)}
           ownedDeckCount={ownedStyles.length}
           onOpenDeckSwitcher={() => setShowDeckSwitcher(true)}
+          currentUserEmail={currentUser?.email || null}
         />
       )}
 
