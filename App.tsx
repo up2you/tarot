@@ -42,6 +42,7 @@ import { detectScenario, mapPositionToKey } from './services/scenarioDetection';
 import { useAnimationSettings } from './hooks/useAnimationSettings';
 import RitualShuffle from './components/RitualShuffle';
 import DailyCard from './components/DailyCard';
+import OracleMarkdown from './components/OracleMarkdown';
 
 // ⚡ 次要頁面與進階牌陣懶載入（減少首屏 JS 載入體積）
 const CardManager = lazy(() => import('./components/CardManager'));
@@ -137,6 +138,8 @@ const App: React.FC = () => {
   const hasConsumedQuotaRef = useRef(false); // 防止重複扣除額度
   const skipTypewriterRef = useRef(false); // 使用者點擊「跳過」時中斷打字機效果
   const shuffleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null); // 洗牌動畫計時器（供跳過使用）
+  const interpretTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null); // 翻牌完延遲啟動解讀計時器（防止重複觸發）
+  const readingRunIdRef = useRef<number>(0); // 單次解讀序號（取消舊打字機佇列，徹底杜絕多執行緒互蓋閃爍）
   const isLoggingOutRef = useRef(false); // 登出中旗標：阻止 beforeunload / pagehide 回寫舊會話
 
   const { playSound } = useThemedSounds(currentTheme);
@@ -665,6 +668,13 @@ const App: React.FC = () => {
       setQuestion(getLocalizedSpreadName(spreadDef));
     }
 
+    // 取消任何先前仍在進行的解讀計時器或打字機佇列
+    readingRunIdRef.current += 1;
+    if (interpretTimerRef.current) {
+      clearTimeout(interpretTimerRef.current);
+      interpretTimerRef.current = null;
+    }
+
     hasConsumedQuotaRef.current = false; // 重置額度扣除標記
     playSound('shuffle');
     setAppState(AppState.SHUFFLING);
@@ -743,24 +753,34 @@ const App: React.FC = () => {
     setIsFlipped(nextFlipped);
 
     if (nextFlipped.every(v => v)) {
-      setTimeout(() => {
-        initiateInterpretation();
+      if (interpretTimerRef.current) clearTimeout(interpretTimerRef.current);
+      interpretTimerRef.current = setTimeout(() => {
+        interpretTimerRef.current = null;
+        void initiateInterpretation();
       }, 1500);
     }
   };
 
-  // 一鍵翻開剩餘所有牌面（專供 10 張凱爾特十字等大牌陣快速揭示）
+  // 一鍵翻開剩餘所有牌面（專供 10 張凱爾特十字／12 張年度運勢等大牌陣快速揭示）
   const flipAllCards = () => {
     if (isFlipped.every(Boolean)) return;
     playSound('flip');
     hapticFeedback('medium');
     setIsFlipped(new Array(spread.length).fill(true));
-    setTimeout(() => {
-      initiateInterpretation();
+    if (interpretTimerRef.current) clearTimeout(interpretTimerRef.current);
+    interpretTimerRef.current = setTimeout(() => {
+      interpretTimerRef.current = null;
+      void initiateInterpretation();
     }, 900);
   };
 
   const initiateInterpretation = async () => {
+    // 遞增序號：立刻作廢任何殘留的舊串流／舊打字機迴圈，確保同時只有一條輸出管線寫入 messages
+    const runId = ++readingRunIdRef.current;
+    if (interpretTimerRef.current) {
+      clearTimeout(interpretTimerRef.current);
+      interpretTimerRef.current = null;
+    }
     setAppState(AppState.INTERACTIVE);
     setIsTyping(true);
     hasRecordedRef.current = false;
@@ -769,7 +789,9 @@ const App: React.FC = () => {
     setMessages([{ role: 'model', text: '' }]);
 
     setTimeout(() => {
-      interpretationRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (readingRunIdRef.current === runId) {
+        interpretationRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
     }, 100);
 
     try {
@@ -783,6 +805,7 @@ const App: React.FC = () => {
           p_credits: 1,
           p_usage_type: 'reading',
         });
+        if (readingRunIdRef.current !== runId) return;
         if (!deductErr && deducted === true) {
           useFullAiEngine = true;
           const nextCredits = Math.max(0, (currentUser.creditsBalance || 1) - 1);
@@ -797,43 +820,77 @@ const App: React.FC = () => {
         }
       }
 
-      // 智慧捲動輔助：僅在使用者位於閱讀區底部附近時輕柔跟隨，避免往上回看前文時被強拉
-      const scrollIfNearBottom = () => {
+      // 智慧捲動輔助（節流 320ms）：僅在使用者位於閱讀區底部附近時輕柔跟隨，避免畫面抖動
+      let lastScrollTs = 0;
+      const scrollIfNearBottom = (force = false) => {
+        const now = Date.now();
+        if (!force && now - lastScrollTs < 320) return;
         const distanceFromBottom =
           document.documentElement.scrollHeight - (window.scrollY + window.innerHeight);
-        if (distanceFromBottom < 280) {
-          chatEndRef.current?.scrollIntoView({ behavior: 'auto', block: 'end' });
+        if (distanceFromBottom < 220) {
+          lastScrollTs = now;
+          window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'auto' });
         }
       };
 
       // 依字元種類計算自然打字停頓（逐字呈現＋標點呼吸感）
       const getCharDelay = (ch: string, backlog = 0): number => {
-        const base = backlog > 300 ? 28 : 42;
-        const jitter = (Math.random() - 0.5) * 14; // 微幅自然人為節奏起伏
-        if (ch === '\n') return Math.max(90, base + 170);
-        if ('。！？.!?：:'.includes(ch)) return Math.max(90, base + 145);
-        if ('，、,;；—…'.includes(ch)) return Math.max(60, base + 75);
-        return Math.max(20, Math.round(base + jitter));
+        const base = backlog > 300 ? 28 : 40;
+        const jitter = (Math.random() - 0.5) * 10;
+        if (ch === '\n') return Math.max(70, base + 120);
+        if ('。！？.!?：:'.includes(ch)) return Math.max(75, base + 115);
+        if ('，、,;；—…'.includes(ch)) return Math.max(50, base + 55);
+        return Math.max(22, Math.round(base + jitter));
       };
 
-      // 一次前進 1 個可視字元，並自動連同 Markdown 語法標記一起推進，避免畫面閃出裸露的 ** 或 ###
+      // 推進一個安全可視步長：
+      // - 遇到 HTML 標籤 (<span ...> / </span>) 整段一次跨過，絕不顯示破掉的 <sp
+      // - 遇到 Markdown 語法 (# / * / _) 一次跨過符號直到真實字元
+      // - 英文等拉丁字母一次前進小段（最多 4 字元或至單字邊界），閱讀流暢且大幅減少重繪次數
       const advanceOneVisibleStep = (chars: string[], cursor: number): number => {
-        let next = cursor + 1;
-        const cur = chars[cursor];
-        // 若遇到 Markdown 標題開頭 (#) 或強調符 (*) 或分隔線 (-)，連續推進語法符號直到實際文字
-        if (cur === '#' || cur === '*' || cur === '_') {
-          while (next < chars.length && (chars[next] === cur || chars[next] === ' ')) {
-            next++;
-          }
-          if (next < chars.length && chars[next] !== '\n') {
-            next++;
-          }
+        let next = cursor;
+        const len = chars.length;
+        if (next >= len) return len;
+
+        // 1. 跨過開頭的任何 HTML 標籤
+        while (next < len && chars[next] === '<') {
+          const closeIdx = chars.indexOf('>', next);
+          if (closeIdx === -1) break;
+          next = closeIdx + 1;
         }
-        return Math.min(next, chars.length);
+        if (next >= len) return len;
+
+        const cur = chars[next];
+        // 2. 跨過 Markdown 標題與強調符號
+        if (cur === '#' || cur === '*' || cur === '_') {
+          while (next < len && (chars[next] === cur || chars[next] === ' ')) {
+            next++;
+          }
+          if (next < len && chars[next] !== '\n') {
+            next++;
+          }
+          return Math.min(next, len);
+        }
+
+        // 3. 英文／數字字元：一次推進 3~4 個字母（或到空白／標點為止），避免長英文解讀逐字母過度重繪
+        if (/[A-Za-z0-9]/.test(cur)) {
+          let stepped = 0;
+          while (next < len && stepped < 4 && /[A-Za-z0-9'’-]/.test(chars[next])) {
+            next++;
+            stepped++;
+          }
+          if (next < len && chars[next] === ' ') {
+            next++;
+          }
+          return Math.min(next, len);
+        }
+
+        // 4. 中日韓字元或標點：精準單字元推進
+        return Math.min(next + 1, len);
       };
 
       if (useFullAiEngine) {
-        // VIP / 點數用戶：使用 AI 全程深度串流解讀（搭配逐字平滑打字機佇列，消除突兀塊狀跳出）
+        // VIP / 點數用戶：使用 AI 全程深度串流解讀（搭配零閃爍逐字平滑打字機佇列）
         if (currentUser?.isVip && currentUser?.supabaseId) {
           void supabase.rpc('increment_user_reading_usage', {
             p_user_id: currentUser.supabaseId,
@@ -864,10 +921,10 @@ const App: React.FC = () => {
 
         // 啟動背景逐字打字佇列，將 SSE 串流收到的內容以自然節奏逐字顯示
         const drainPromise = (async () => {
-          while (!streamDone || displayedCount < Array.from(targetText).length) {
+          while (readingRunIdRef.current === runId && (!streamDone || displayedCount < Array.from(targetText).length)) {
             const targetChars = Array.from(targetText);
             if (skipTypewriterRef.current) {
-              if (targetText) {
+              if (targetText && readingRunIdRef.current === runId) {
                 displayedCount = targetChars.length;
                 setMessages([{ role: 'model', text: targetText }]);
               }
@@ -880,8 +937,9 @@ const App: React.FC = () => {
               const nextIndex = advanceOneVisibleStep(targetChars, displayedCount);
               const lastChar = targetChars[nextIndex - 1] || '';
               displayedCount = nextIndex;
+              if (readingRunIdRef.current !== runId) return;
               setMessages([{ role: 'model', text: targetChars.slice(0, displayedCount).join('') }]);
-              if (displayedCount % 4 === 0 || lastChar === '\n') {
+              if (lastChar === '\n' || displayedCount % 8 === 0) {
                 scrollIfNearBottom();
               }
               const backlog = targetChars.length - displayedCount;
@@ -890,6 +948,7 @@ const App: React.FC = () => {
               await new Promise(resolve => setTimeout(resolve, 35));
             }
           }
+          if (readingRunIdRef.current !== runId) return;
           if (targetText) {
             setMessages([{ role: 'model', text: targetText }]);
           }
@@ -900,6 +959,7 @@ const App: React.FC = () => {
           await chat.sendMessageStream(
             { message: t('main.seeking_oracle') },
             (_chunk, accumulated) => {
+              if (readingRunIdRef.current !== runId) return;
               fullText = accumulated;
               targetText = accumulated;
             }
@@ -909,7 +969,8 @@ const App: React.FC = () => {
         }
 
         await drainPromise;
-        scrollIfNearBottom();
+        if (readingRunIdRef.current !== runId) return;
+        scrollIfNearBottom(true);
       } else {
         // 免費用戶：使用神諭資料庫（預生成解讀）
         const spreadDef = selectedSpreadId ? Object.values(SPREADS).find(s => s.id === selectedSpreadId) : null;
@@ -926,6 +987,7 @@ const App: React.FC = () => {
         setMessages([{ role: 'model', text: t('main.seeking_oracle') }]);
 
         const oracleResult = await generateFreeReading(cards, scenarioKey, i18n.language);
+        if (readingRunIdRef.current !== runId) return;
 
         // 🆕 混合模式優化：如果免費用戶有輸入特定問題，則調用 AI 生成針對性的總結
         // 排除預設問題 (如 "年度運勢" / "Yearly Forecast" 等)
@@ -948,6 +1010,7 @@ const App: React.FC = () => {
             }),
             i18n.language
           );
+          if (readingRunIdRef.current !== runId) return;
 
           if (aiSummary) {
             oracleResult.summary = aiSummary;
@@ -957,7 +1020,7 @@ const App: React.FC = () => {
         // 組合成完整解讀文字
         fullText = formatOracleReading(spread, oracleResult);
 
-        // 🆕 自然逐字打字機效果（單字元顯現＋標點自然停頓＋不拆斷 emoji＋支援一鍵跳過）
+        // 🆕 自然逐字打字機效果（分塊零閃爍＋標點呼吸感＋支援一鍵跳過）
         const typewriterEffect = async (text: string) => {
           setIsTypewriter(true);
           skipTypewriterRef.current = false;
@@ -965,26 +1028,28 @@ const App: React.FC = () => {
           const chars = Array.from(text);
           let cursor = 0;
 
-          while (cursor < chars.length) {
+          while (readingRunIdRef.current === runId && cursor < chars.length) {
             if (skipTypewriterRef.current) break;
             const nextCursor = advanceOneVisibleStep(chars, cursor);
             const lastChar = chars[nextCursor - 1] || '';
             cursor = nextCursor;
             setMessages([{ role: 'model', text: chars.slice(0, cursor).join('') }]);
 
-            if (cursor % 4 === 0 || lastChar === '\n') {
+            if (lastChar === '\n' || cursor % 8 === 0) {
               scrollIfNearBottom();
             }
             await new Promise(resolve => setTimeout(resolve, getCharDelay(lastChar)));
           }
 
+          if (readingRunIdRef.current !== runId) return;
           // 確保最終顯示完整文字
           setMessages([{ role: 'model', text: text }]);
           setIsTypewriter(false);
         };
 
         await typewriterEffect(fullText);
-        scrollIfNearBottom();
+        if (readingRunIdRef.current !== runId) return;
+        scrollIfNearBottom(true);
       }
 
       // 自動儲存占卜記錄到本地
@@ -1017,9 +1082,11 @@ const App: React.FC = () => {
       console.error('Interpretation error:', error);
       setMessages([{ role: 'model', text: t('main.error_message') }]);
     } finally {
-      setIsTyping(false);
-      setIsTypewriter(false);
-      skipTypewriterRef.current = false;
+      if (readingRunIdRef.current === runId) {
+        setIsTyping(false);
+        setIsTypewriter(false);
+        skipTypewriterRef.current = false;
+      }
     }
   };
 
@@ -1067,6 +1134,11 @@ const App: React.FC = () => {
     setSelectedSpreadId('three_card'); // 重置為預設牌陣(時間之流)
     setIsTypewriter(false); // 重置打字機狀態
     skipTypewriterRef.current = false;
+    readingRunIdRef.current += 1; // 立即終止任何進行中的串流或打字機迴圈
+    if (interpretTimerRef.current) {
+      clearTimeout(interpretTimerRef.current);
+      interpretTimerRef.current = null;
+    }
     if (shuffleTimerRef.current) {
       clearTimeout(shuffleTimerRef.current);
       shuffleTimerRef.current = null;
@@ -1987,7 +2059,7 @@ const App: React.FC = () => {
                       const isFollowUp = !isFirstModel && msg.role === 'model';
                       const isFollowUpQuestion = msg.role === 'user' && messages.filter(m => m.role === 'user').indexOf(msg) > 0;
                       return (
-                        <div key={idx} className="animate-fade-up">
+                        <div key={idx}>
                           {msg.role === 'user' ? (
                             isFollowUpQuestion ? (
                               /* 追問問題：對話氣泡（靠右） */
@@ -2003,13 +2075,14 @@ const App: React.FC = () => {
                             /* 追問回應：對話氣泡（靠左） */
                             <div className="flex justify-start">
                               <div className="max-w-[92%] md:max-w-[75%] px-5 py-4 rounded-2xl rounded-bl-md bg-[#0a0505]/90 border border-[#d4af37]/20">
-                                <div className="prose-mystic text-sm md:text-base" dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(marked.parse(msg.text) as string) }} />
+                                <OracleMarkdown text={msg.text} isTyping={false} className="prose-mystic text-sm md:text-base" />
                               </div>
                             </div>
                           ) : (
-                            <div
-                              className={`prose-mystic min-h-[200px] ${isTypewriter ? 'oracle-typing' : ''}`}
-                              dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(marked.parse(msg.text) as string) }}
+                            <OracleMarkdown
+                              text={msg.text}
+                              isTyping={isTypewriter}
+                              className="prose-mystic min-h-[200px]"
                             />
                           )}
                         </div>

@@ -464,7 +464,10 @@ body {
 
 .prose-mystic.oracle-typing > :not(ul):not(ol):last-child::after,
 .prose-mystic.oracle-typing > ul:last-child > li:last-child::after,
-.prose-mystic.oracle-typing > ol:last-child > li:last-child::after {
+.prose-mystic.oracle-typing > ol:last-child > li:last-child::after,
+.prose-mystic .oracle-typing-block > :not(ul):not(ol):last-child::after,
+.prose-mystic .oracle-typing-block > ul:last-child > li:last-child::after,
+.prose-mystic .oracle-typing-block > ol:last-child > li:last-child::after {
   content: '▌';
   display: inline-block;
   margin-left: 3px;
