@@ -56,7 +56,7 @@ const PricingPage = lazy(() => import('./components/PricingPage'));
 import { getLocalizedStyleName } from './services/cardStyleService';
 
 const App: React.FC = () => {
-  const { t, i18n } = useTranslation();
+  const { t, i18n } = useTranslation(['ui', 'spreads', 'cards']);
   const toast = useToast();
   const { settings: animSettings } = useAnimationSettings();
   const { currentTheme } = useTheme();
@@ -591,11 +591,53 @@ const App: React.FC = () => {
     isPerformingRef.current = false;
   };
 
-  const getLocalizedSpreadName = (spreadDef: { id: string; name: string; nameZh: string }): string => {
+  const getLocalizedSpreadName = useCallback((spreadDef: { id: string; name: string; nameZh: string }): string => {
     return String(t(`spreads:spreads.${spreadDef.id}.name`, {
       defaultValue: i18n.language?.startsWith('en') ? spreadDef.name : spreadDef.nameZh,
     }));
-  };
+  }, [t, i18n.language]);
+
+  // 將任何內建預設提問（如「年度運勢」「凱爾特十字」或 4 個快捷主題）自動對齊為目前語系，
+  // 避免切換語言或還原舊 session 後，英文畫面仍顯示「"年度運勢"」等中文標題
+  const localizeKnownQuestion = useCallback((rawQuestion: string): string => {
+    const trimmed = (rawQuestion || '').trim();
+    if (!trimmed) return rawQuestion;
+
+    const allLangs = ['zh-TW', 'zh-CN', 'en', 'ja', 'ko'];
+
+    // 1. 比對所有牌陣的各語系名稱（含 Year Ahead / 年度運勢 / Yearly Forecast 等）
+    for (const def of Object.values(SPREADS)) {
+      const candidates = new Set<string>([def.nameZh, def.name]);
+      for (const lng of allLangs) {
+        const res = i18n.getResource(lng, 'spreads', `spreads.${def.id}.name`);
+        if (typeof res === 'string' && res.trim()) candidates.add(res.trim());
+      }
+      if (candidates.has(trimmed)) {
+        return getLocalizedSpreadName(def);
+      }
+    }
+
+    // 2. 比對 4 個預設引導問題
+    const intentKeys = ['intent_love_q', 'intent_career_q', 'intent_money_q', 'intent_self_q'] as const;
+    for (const key of intentKeys) {
+      for (const lng of allLangs) {
+        const res = i18n.getResource(lng, 'ui', `main.${key}`);
+        if (typeof res === 'string' && res.trim() === trimmed) {
+          return String(t(`main.${key}`));
+        }
+      }
+    }
+
+    return rawQuestion;
+  }, [i18n, t, getLocalizedSpreadName]);
+
+  // 切換語言時，若目前問題為系統內建預設題目（如「年度運勢」），同步更新為目標語系
+  useEffect(() => {
+    setQuestion((prev) => {
+      const next = localizeKnownQuestion(prev);
+      return next !== prev ? next : prev;
+    });
+  }, [i18n.language, localizeKnownQuestion]);
 
   const handleStartShuffle = async (overrideSpreadId?: string) => {
     // 🔒 權限防護：必須註冊／登入帳號才能占卜
@@ -809,7 +851,8 @@ const App: React.FC = () => {
             },
           };
         });
-        const chat = createTarotSession(question, localizedSpreadForAi, i18n.language);
+        const effectiveQuestion = localizeKnownQuestion(question);
+        const chat = createTarotSession(effectiveQuestion, localizedSpreadForAi, i18n.language);
         setAiChat(chat);
 
         setIsTypewriter(true);
@@ -890,8 +933,9 @@ const App: React.FC = () => {
           spreadDef && (question === spreadDef.nameZh || question === spreadDef.name || question === getLocalizedSpreadName(spreadDef))
         );
         if (question.trim() && !isGenericQuestion) {
+          const effectiveQuestion = localizeKnownQuestion(question);
           const aiSummary = await generateAISummary(
-            question,
+            effectiveQuestion,
             oracleResult.interpretations.map((interp, idx) => {
               const s = spread[idx];
               const posKey = s.positionId || mapPositionToKey(s.position, idx);
@@ -1271,7 +1315,7 @@ const App: React.FC = () => {
               ...s,
               aiImage: getCardImageUrl(s.card.id) || s.aiImage || s.card.image,
             }))}
-            question={question}
+            question={localizeKnownQuestion(question)}
             interpretation={messages.find(m => m.role === 'model')?.text || ''}
             getCardImageUrl={getCardImageUrl}
           />
@@ -1818,7 +1862,9 @@ const App: React.FC = () => {
                 }))}
                 isFlipped={isFlipped}
                 onFlipCard={flipCard}
+                onFlipAll={flipAllCards}
                 cardBackImage={getBackImageUrl() || cardBackImage}
+                showCardNameLabel={displaySettings.showCardNameLabel}
               />
             </Suspense>
           ) : (
@@ -1891,7 +1937,7 @@ const App: React.FC = () => {
                       {t('main.inquiry_seal')}
                     </p>
                     <h3 className="text-2xl md:text-3xl font-lora italic text-[#f3e5ab] leading-relaxed">
-                      {i18n.language?.startsWith('en') ? `"${question}"` : `「 ${question} 」`}
+                      {i18n.language?.startsWith('en') ? `"${localizeKnownQuestion(question)}"` : `「 ${localizeKnownQuestion(question)} 」`}
                     </h3>
                   </div>
                 </div>

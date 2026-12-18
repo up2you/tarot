@@ -12,6 +12,7 @@ interface YearlyLayoutProps {
     spread: (CardReading & { aiImage?: string })[];
     isFlipped: boolean[];
     onFlipCard: (index: number) => void;
+    onFlipAll?: () => void;
     cardBackImage: string;
     showCardNameLabel?: boolean;
 }
@@ -23,14 +24,20 @@ const YearlyLayout: React.FC<YearlyLayoutProps> = ({
     spread,
     isFlipped,
     onFlipCard,
+    onFlipAll,
     cardBackImage,
     showCardNameLabel = true,
 }) => {
-    const { t } = useTranslation(['ui', 'cards', 'spreads']);
+    const { t, i18n } = useTranslation(['ui', 'cards', 'spreads']);
 
     if (spread.length !== 12) {
         return <div className="text-[#d4af37]/60">{t('main.invalid_spread', '牌陣數量不正確')}</div>;
     }
+
+    const flippedCount = isFlipped.filter(Boolean).length;
+    const allFlipped = flippedCount === spread.length;
+    const isChinese = i18n.language === 'zh-TW' || i18n.language === 'zh-CN';
+    const revealAllLabel = isChinese ? '✦ 一鍵翻開所有月份' : '✦ Reveal All 12 Months';
 
     return (
         <div className="w-full max-w-6xl mx-auto">
@@ -41,6 +48,20 @@ const YearlyLayout: React.FC<YearlyLayoutProps> = ({
                 <p className="text-[#d4af37]/40 font-lora italic text-sm">
                     {t('spreads:spreads.yearly.desc', '12個月預測')}
                 </p>
+                <div className="flex flex-wrap items-center justify-center gap-3 mt-4">
+                    <span className="px-3.5 py-1.5 rounded-full bg-black/50 border border-[#d4af37]/30 text-[#f3e5ab] font-cinzel text-xs tracking-widest">
+                        {t('main.reading_count_out_of', { count: flippedCount, total: 12 })}
+                    </span>
+                    {!allFlipped && onFlipAll && (
+                        <button
+                            type="button"
+                            onClick={onFlipAll}
+                            className="px-4 py-1.5 rounded-full bg-[#d4af37]/15 hover:bg-[#d4af37]/25 border border-[#d4af37]/50 text-[#f3e5ab] font-cinzel text-xs tracking-wider transition-all active:scale-95 cursor-pointer"
+                        >
+                            {revealAllLabel}
+                        </button>
+                    )}
+                </div>
             </div>
 
             {/* 3x4 網格：每行 4 個月 */}
