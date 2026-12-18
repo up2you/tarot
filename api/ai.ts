@@ -13,7 +13,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 const DEEPSEEK_API_URL = 'https://api.deepseek.com/chat/completions';
 const ALLOWED_MODELS = new Set(['deepseek-chat']);
 const MAX_MESSAGES = 6; // 已移除無限追問聊天，單次占卜僅需 system + user
-const MAX_TOKENS_CAP = 2800; // 控制單次最大輸出，防高成本長文濫用
+const MAX_TOKENS_CAP = 4400; // 支援凱爾特十字（10 張）與年度運勢（12 張）完整輸出，同時防止高成本濫用
 const MAX_TOTAL_CHARS = 12000;
 
 // 🔒 單實例滑動視窗 Fair-Use 速率限制（防腳本刷爆 VIP / 終身額度）

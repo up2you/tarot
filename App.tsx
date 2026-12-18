@@ -142,6 +142,7 @@ const App: React.FC = () => {
   const { playSound } = useThemedSounds(currentTheme);
   const chatEndRef = useRef<HTMLDivElement>(null);
   const interpretationRef = useRef<HTMLDivElement>(null);
+  const questionInputRef = useRef<HTMLTextAreaElement>(null);
   const shareCardRef = useRef<HTMLDivElement>(null);
   const [showShareCard, setShowShareCard] = useState(false);
   const [isSharing, setIsSharing] = useState(false);
@@ -590,7 +591,13 @@ const App: React.FC = () => {
     isPerformingRef.current = false;
   };
 
-  const handleStartShuffle = async () => {
+  const getLocalizedSpreadName = (spreadDef: { id: string; name: string; nameZh: string }): string => {
+    return String(t(`spreads:spreads.${spreadDef.id}.name`, {
+      defaultValue: i18n.language?.startsWith('en') ? spreadDef.name : spreadDef.nameZh,
+    }));
+  };
+
+  const handleStartShuffle = async (overrideSpreadId?: string) => {
     // 🔒 權限防護：必須註冊／登入帳號才能占卜
     if (!currentUser?.email) {
       setCurrentPage('main');
@@ -598,17 +605,22 @@ const App: React.FC = () => {
       return;
     }
 
+    const activeSpreadId = overrideSpreadId || selectedSpreadId;
+    if (overrideSpreadId && overrideSpreadId !== selectedSpreadId) {
+      setSelectedSpreadId(overrideSpreadId);
+    }
+
     // 獲取選擇的牌陣定義
-    const spreadDef = Object.values(SPREADS).find(s => s.id === selectedSpreadId);
+    const spreadDef = Object.values(SPREADS).find(s => s.id === activeSpreadId);
 
     // 允許：1. 有問題 + 有牌陣 2. 有默認場景 + 有牌陣 (跳過問題檢查)
-    if (!selectedSpreadId || (!question.trim() && !spreadDef?.defaultScenario)) return;
+    if (!activeSpreadId || (!question.trim() && !spreadDef?.defaultScenario)) return;
 
     if (!spreadDef) return;
 
-    // 🆕 如果是有默認場景的牌陣且問題為空，自動填入預設問題 (確保顯示正確)
+    // 🆕 如果是有默認場景的牌陣且問題為空，自動填入當前語系的牌陣名稱（避免英文模式寫入中文）
     if (!question.trim() && spreadDef.defaultScenario) {
-      setQuestion(spreadDef.nameZh);
+      setQuestion(getLocalizedSpreadName(spreadDef));
     }
 
     hasConsumedQuotaRef.current = false; // 重置額度扣除標記
@@ -664,10 +676,10 @@ const App: React.FC = () => {
   const handleSelectSpread = (spreadId: string) => {
     setSelectedSpreadId(spreadId);
 
-    // 如果是預設場景牌陣 (如年度運勢)，自動填入問題
+    // 如果是預設場景牌陣 (如年度運勢、凱爾特十字)，自動填入當前語系的牌陣名稱（不寫死中文）
     const spreadDef = Object.values(SPREADS).find(s => s.id === spreadId);
     if (spreadDef?.defaultScenario) {
-      setQuestion(spreadDef.nameZh);
+      setQuestion(getLocalizedSpreadName(spreadDef));
     } else {
       setQuestion(''); // 切換回一般牌陣時清空
     }
@@ -693,6 +705,17 @@ const App: React.FC = () => {
         initiateInterpretation();
       }, 1500);
     }
+  };
+
+  // 一鍵翻開剩餘所有牌面（專供 10 張凱爾特十字等大牌陣快速揭示）
+  const flipAllCards = () => {
+    if (isFlipped.every(Boolean)) return;
+    playSound('flip');
+    hapticFeedback('medium');
+    setIsFlipped(new Array(spread.length).fill(true));
+    setTimeout(() => {
+      initiateInterpretation();
+    }, 900);
   };
 
   const initiateInterpretation = async () => {
@@ -862,8 +885,10 @@ const App: React.FC = () => {
         const oracleResult = await generateFreeReading(cards, scenarioKey, i18n.language);
 
         // 🆕 混合模式優化：如果免費用戶有輸入特定問題，則調用 AI 生成針對性的總結
-        // 排除預設問題 (如 "年度運勢" 等)
-        const isGenericQuestion = question === spreadDef?.nameZh;
+        // 排除預設問題 (如 "年度運勢" / "Yearly Forecast" 等)
+        const isGenericQuestion = Boolean(
+          spreadDef && (question === spreadDef.nameZh || question === spreadDef.name || question === getLocalizedSpreadName(spreadDef))
+        );
         if (question.trim() && !isGenericQuestion) {
           const aiSummary = await generateAISummary(
             question,
@@ -1506,6 +1531,7 @@ const App: React.FC = () => {
             <div className="border-2 border-[#d4af37]/40 rounded-xl p-1 mb-6 shadow-[0_0_30px_rgba(212,175,55,0.1)]">
               <div className="obsidian-mirror p-6 md:p-8 rounded-lg">
                 <textarea
+                  ref={questionInputRef}
                   value={question}
                   onChange={(e) => setQuestion(e.target.value)}
                   placeholder={t('main.question_placeholder')}
@@ -1516,7 +1542,7 @@ const App: React.FC = () => {
 
             <div className="flex gap-3">
               <button
-                onClick={handleStartShuffle}
+                onClick={() => handleStartShuffle()}
                 disabled={(!question.trim() && !Object.values(SPREADS).find(s => s.id === selectedSpreadId)?.defaultScenario) || !selectedSpreadId}
                 className="flex-[2] py-3 md:py-5 rounded-full gold-button text-base md:text-xl font-black tracking-[0.2em] md:tracking-[0.5em] disabled:opacity-20 disabled:grayscale transition-all shadow-[0_10px_30px_rgba(0,0,0,0.5)]"
               >
@@ -1615,19 +1641,42 @@ const App: React.FC = () => {
               <button
                 onClick={() => {
                   const hasPremium = Boolean(currentUser?.isVip || (currentUser?.creditsBalance || 0) > 0);
-                  if (hasPremium) {
-                    setSelectedSpreadId('celtic_cross');
-                  } else {
+                  if (!hasPremium) {
                     toast.info(t('main.celtic_cross_unlock_hint'));
                     setShowUpgradeModal(true);
+                    return;
                   }
+                  // 若已輸入問題或目前已是凱爾特十字，點擊直接啟動 10 張牌陣洗牌抽牌
+                  if (question.trim() || selectedSpreadId === 'celtic_cross') {
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                    void handleStartShuffle('celtic_cross');
+                    return;
+                  }
+                  // 若尚未輸入問題：立即切換牌陣、自動捲動回頂部提問框並聚焦，附明確提示
+                  setSelectedSpreadId('celtic_cross');
+                  const isZh = i18n.language === 'zh-TW' || i18n.language === 'zh-CN';
+                  toast.success(
+                    isZh
+                      ? '✦ 已切換為「凱爾特十字（10 張牌）」，請輸入問題，或直接點「領受天啟」立即抽牌！'
+                      : '✦ Celtic Cross (10 cards) selected! Enter your question or tap "Receive the Oracle" to start.'
+                  );
+                  setTimeout(() => {
+                    questionInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    questionInputRef.current?.focus();
+                  }, 80);
                 }}
                 className={`w-full py-4 rounded-full font-cinzel font-black tracking-widest transition-all ${(currentUser?.isVip || (currentUser?.creditsBalance || 0) > 0)
-                  ? 'bg-[#d4af37] text-black hover:brightness-110'
+                  ? 'bg-[#d4af37] text-black hover:brightness-110 shadow-[0_0_24px_rgba(212,175,55,0.3)]'
                   : 'border-2 border-yellow-500/50 text-yellow-500 hover:bg-yellow-500/10'
                   }`}
               >
-                {(currentUser?.isVip || (currentUser?.creditsBalance || 0) > 0) ? t('main.use_celtic_cross') : t('main.unlock_vip_spread')}
+                {(currentUser?.isVip || (currentUser?.creditsBalance || 0) > 0)
+                  ? (selectedSpreadId === 'celtic_cross'
+                    ? ((i18n.language === 'zh-TW' || i18n.language === 'zh-CN')
+                      ? '✦ 已選擇凱爾特十字 · 立即開始抽 10 張牌'
+                      : '✦ Celtic Cross Selected · Draw 10 Cards Now')
+                    : t('main.use_celtic_cross'))
+                  : t('main.unlock_vip_spread')}
               </button>
             </div>
           </div>
@@ -1748,7 +1797,9 @@ const App: React.FC = () => {
                 }))}
                 isFlipped={isFlipped}
                 onFlipCard={flipCard}
+                onFlipAll={flipAllCards}
                 cardBackImage={getBackImageUrl() || cardBackImage}
+                showCardNameLabel={displaySettings.showCardNameLabel}
               />
             </Suspense>
           ) : selectedSpreadId === 'yearly' ? (
@@ -1835,7 +1886,9 @@ const App: React.FC = () => {
                     <p className="text-[10px] font-cinzel tracking-[0.5em] text-[#d4af37]/40 uppercase mb-3">
                       {t('main.inquiry_seal')}
                     </p>
-                    <h3 className="text-2xl md:text-3xl font-lora italic text-[#f3e5ab] leading-relaxed">「 {question} 」</h3>
+                    <h3 className="text-2xl md:text-3xl font-lora italic text-[#f3e5ab] leading-relaxed">
+                      {i18n.language?.startsWith('en') ? `"${question}"` : `「 ${question} 」`}
+                    </h3>
                   </div>
                 </div>
 
