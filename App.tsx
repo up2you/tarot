@@ -782,7 +782,7 @@ const App: React.FC = () => {
             position: String(t(`spreads:positions.${posKey}`, { defaultValue: s.position })),
             card: {
               ...s.card,
-              nameZh: String(t(`cards:cards.${s.card.id}.name`, { defaultValue: i18n.language === 'en' ? s.card.name : s.card.nameZh })),
+              nameZh: String(t(`cards:cards.${s.card.id}.name`, { defaultValue: i18n.language?.startsWith('en') ? s.card.name : s.card.nameZh })),
             },
           };
         });
@@ -871,7 +871,7 @@ const App: React.FC = () => {
               const s = spread[idx];
               const posKey = s.positionId || mapPositionToKey(s.position, idx);
               return {
-                cardName: String(t(`cards:cards.${s.card.id}.name`, { defaultValue: i18n.language === 'en' ? s.card.name : s.card.nameZh })),
+                cardName: String(t(`cards:cards.${s.card.id}.name`, { defaultValue: i18n.language?.startsWith('en') ? s.card.name : s.card.nameZh })),
                 isReversed: s.isReversed,
                 position: String(t(`spreads:positions.${posKey}`, { defaultValue: interp.position || s.position })),
                 interpretation: interp.text,
@@ -966,9 +966,9 @@ const App: React.FC = () => {
       const interp = result.interpretations[idx];
       const posKey = card.positionId || mapPositionToKey(card.position, idx);
       const localizedPos = String(t(`spreads:positions.${posKey}`, { defaultValue: interp?.position || card.position }));
-      const cardName = String(t(`cards:cards.${card.card.id}.name`, { defaultValue: i18n.language === 'en' ? card.card.name : card.card.nameZh }));
+      const cardName = String(t(`cards:cards.${card.card.id}.name`, { defaultValue: i18n.language?.startsWith('en') ? card.card.name : card.card.nameZh }));
       const reversedTag = card.isReversed ? ` (${t('share.reversed')})` : ` (${t('share.upright')})`;
-      const posPrefix = i18n.language === 'en' ? `${localizedPos}: ` : `【${localizedPos}】`;
+      const posPrefix = i18n.language?.startsWith('en') ? `${localizedPos}: ` : `【${localizedPos}】`;
       text += `### ${posPrefix}${cardName}${reversedTag}\n\n`;
       text += (interp?.text || t('main.energy_flowing')) + '\n\n';
     });

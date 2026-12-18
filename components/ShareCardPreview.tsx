@@ -23,8 +23,8 @@ interface ParsedSection {
 
 function cleanMarkdown(text: string): string {
     return text
-        .replace(/<span[^>]*>/g, '「')
-        .replace(/<\/span>/g, '」')
+        .replace(/<span[^>]*>/g, '')
+        .replace(/<\/span>/g, '')
         .replace(/<[^>]+>/g, '')
         .replace(/\*\*/g, '')
         .replace(/\*/g, '')
@@ -48,7 +48,7 @@ function parseReadingSections(rawText: string): ParsedSection[] {
         if (!body && (heading.includes('神諭解讀') || heading.includes('神谕解读') || heading.toLowerCase().includes('oracle reading'))) {
             return;
         }
-        const isSummary = /總結|总结|summary|総括|요약|最終神諭|最终神谕/i.test(heading);
+        const isSummary = /總結|总结|summary|総括|요약|最終神諭|最终神谕|final oracle|最終神託|최종 신탁/i.test(heading);
         sections.push({ heading, body, isSummary });
     };
 

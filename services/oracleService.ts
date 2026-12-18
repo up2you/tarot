@@ -338,8 +338,23 @@ export const generateFreeReading = async (
             })
         );
 
-        // 3. 取得總結
-        if (scenarioKey === 'general_direction') {
+        // 3. 取得總結（非中文語系直接走多語系 Pattern 總結或對應語系預設文案，避免下方中文專屬敘事模板洩漏中文字）
+        const isChineseLang = !language || language.toLowerCase().startsWith('zh');
+        if (!isChineseLang) {
+            const patternKey = analyzePattern(cards);
+            const specificSummaryKey = `${scenarioKey}_${patternKey}`;
+            let summary = await getReadingSummary(specificSummaryKey, language);
+            if (!summary) {
+                summary = await getReadingSummary(patternKey, language);
+            }
+            const langLower = language.toLowerCase();
+            const defaultFallback = langLower.startsWith('ja')
+                ? '# エーセリエルの最終神託\n\nカードが示す流れを静かに受け止め、内なる直感を信じて次の一歩を踏み出してください。'
+                : langLower.startsWith('ko')
+                    ? '# 에테리엘의 최종 신탁\n\n카드가 전하는 흐름을 고요히 바라보며, 내면의 직관을 믿고 다음 걸음을 내딛어 보세요.'
+                    : "# Aetheriel's Final Oracle\n\nTrust the thread woven through these cards — pause, center yourself, and step forward with clarity and confidence.";
+            result.summary = (summary && summary.trim()) ? summary : defaultFallback;
+        } else if (scenarioKey === 'general_direction') {
             // 方位指引專用總結邏輯：優先採用「未來/Future」或「單張/Single」的建議
             const futureCard = result.interpretations.find(i => i.position === '未來' || i.position === '單張');
             const presentCard = result.interpretations.find(i => i.position === '現在');
