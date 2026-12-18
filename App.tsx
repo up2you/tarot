@@ -775,7 +775,18 @@ const App: React.FC = () => {
             p_consume_free: false,
           });
         }
-        const chat = createTarotSession(question, spread, i18n.language);
+        const localizedSpreadForAi = spread.map((s, idx) => {
+          const posKey = s.positionId || mapPositionToKey(s.position, idx);
+          return {
+            ...s,
+            position: String(t(`spreads:positions.${posKey}`, { defaultValue: s.position })),
+            card: {
+              ...s.card,
+              nameZh: String(t(`cards:cards.${s.card.id}.name`, { defaultValue: i18n.language === 'en' ? s.card.name : s.card.nameZh })),
+            },
+          };
+        });
+        const chat = createTarotSession(question, localizedSpreadForAi, i18n.language);
         setAiChat(chat);
 
         setIsTypewriter(true);
@@ -856,12 +867,16 @@ const App: React.FC = () => {
         if (question.trim() && !isGenericQuestion) {
           const aiSummary = await generateAISummary(
             question,
-            oracleResult.interpretations.map((interp, idx) => ({
-              cardName: spread[idx].card.nameZh,
-              isReversed: spread[idx].isReversed,
-              position: interp.position,
-              interpretation: interp.text
-            })),
+            oracleResult.interpretations.map((interp, idx) => {
+              const s = spread[idx];
+              const posKey = s.positionId || mapPositionToKey(s.position, idx);
+              return {
+                cardName: String(t(`cards:cards.${s.card.id}.name`, { defaultValue: i18n.language === 'en' ? s.card.name : s.card.nameZh })),
+                isReversed: s.isReversed,
+                position: String(t(`spreads:positions.${posKey}`, { defaultValue: interp.position || s.position })),
+                interpretation: interp.text,
+              };
+            }),
             i18n.language
           );
 
@@ -950,10 +965,11 @@ const App: React.FC = () => {
     cards.forEach((card, idx) => {
       const interp = result.interpretations[idx];
       const posKey = card.positionId || mapPositionToKey(card.position, idx);
-      const localizedPos = t(`spreads:positions.${posKey}`, interp?.position || card.position);
-      const cardName = t(`cards:cards.${card.card.id}.name`, card.card.nameZh);
+      const localizedPos = String(t(`spreads:positions.${posKey}`, { defaultValue: interp?.position || card.position }));
+      const cardName = String(t(`cards:cards.${card.card.id}.name`, { defaultValue: i18n.language === 'en' ? card.card.name : card.card.nameZh }));
       const reversedTag = card.isReversed ? ` (${t('share.reversed')})` : ` (${t('share.upright')})`;
-      text += `### 【${localizedPos}】${cardName}${reversedTag}\n\n`;
+      const posPrefix = i18n.language === 'en' ? `${localizedPos}: ` : `【${localizedPos}】`;
+      text += `### ${posPrefix}${cardName}${reversedTag}\n\n`;
       text += (interp?.text || t('main.energy_flowing')) + '\n\n';
     });
 

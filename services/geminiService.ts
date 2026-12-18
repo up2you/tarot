@@ -175,17 +175,76 @@ export class DeepSeekChat {
 // 建立塔羅解讀的 System Prompt
 export function buildTarotSystemPrompt(userQuestion: string, spread: CardReading[], language: string = 'zh-TW'): string {
   const persona = ORACLE_PERSONAS[language] || ORACLE_PERSONAS['zh-TW'];
-  const labels: Record<string, { upright: string; reversed: string; essence: string; causality: string; finalOracle: string; opening: string }> = {
-    'zh-TW': { upright: '正位', reversed: '逆位', essence: '牌面本質', causality: '命運因果', finalOracle: '艾瑟瑞爾的最終神諭', opening: '在聖殿的穹頂之下...' },
-    'zh-CN': { upright: '正位', reversed: '逆位', essence: '牌面本质', causality: '命运因果', finalOracle: '艾瑟瑞尔的最终神谕', opening: '在圣殿的穹顶之下...' },
-    'en':    { upright: 'Upright', reversed: 'Reversed', essence: 'Card Essence', causality: 'Fate & Causality', finalOracle: "Aetheriel's Final Oracle", opening: 'Beneath the sacred dome...' },
-    'ja':    { upright: '正位置', reversed: '逆位置', essence: '札の本質', causality: '運命の因果', finalOracle: 'エーセリエルの最終神託', opening: '聖なるドームの下で...' },
-    'ko':    { upright: '정위치', reversed: '역위치', essence: '카드의 본질', causality: '운명의 인과', finalOracle: '에테리엘의 최종 신탁', opening: '성스러운 돔 아래에서...' },
+  const labels: Record<string, {
+    upright: string;
+    reversed: string;
+    essence: string;
+    causality: string;
+    finalOracle: string;
+    opening: string;
+    sampleMeta: string;
+    colon: string;
+    dash: string;
+  }> = {
+    'zh-TW': { upright: '正位', reversed: '逆位', essence: '牌面本質', causality: '命運因果', finalOracle: '艾瑟瑞爾的最終神諭', opening: '在聖殿的穹頂之下...', sampleMeta: '隱喻標題', colon: '：', dash: ' —— ' },
+    'zh-CN': { upright: '正位', reversed: '逆位', essence: '牌面本质', causality: '命运因果', finalOracle: '艾瑟瑞尔的最终神谕', opening: '在圣殿的穹顶之下...', sampleMeta: '隐喻标题', colon: '：', dash: ' —— ' },
+    'en':    { upright: 'Upright', reversed: 'Reversed', essence: 'Card Essence', causality: 'Fate & Causality', finalOracle: "Aetheriel's Final Oracle", opening: 'Beneath the sacred dome...', sampleMeta: 'Poetic Metaphor Title', colon: ': ', dash: ' — ' },
+    'ja':    { upright: '正位置', reversed: '逆位置', essence: '札の本質', causality: '運命の因果', finalOracle: 'エーセリエルの最終神託', opening: '聖なるドームの下で...', sampleMeta: '象徴タイトル', colon: '：', dash: ' —— ' },
+    'ko':    { upright: '정위치', reversed: '역위치', essence: '카드의 본질', causality: '운명의 인과', finalOracle: '에테리엘의 최종 신탁', opening: '성스러운 돔 아래에서...', sampleMeta: '상징 제목', colon: ': ', dash: ' — ' },
   };
   const L = labels[persona.locale] || labels['zh-TW'];
 
+  // 依語系將牌位與牌名標準化（防止英文／日文／韓文模式下洩漏「過去／現在／未來」等中文標題）
+  const POSITION_FALLBACKS: Record<string, Record<string, string>> = {
+    en: {
+      past: 'Past', present: 'Present', future: 'Future', self: 'Self', other: 'Other',
+      relation: 'Connection', obstacle: 'Challenge', advice: 'Guidance', outcome: 'Outcome',
+      foundation: 'Foundation', crown: 'Possibilities', crossing: 'Obstacle',
+      recent_past: 'Recent Past', near_future: 'Near Future', environment: 'Environment',
+      hopes_fears: 'Hopes & Fears', significator: 'Core',
+      jan: 'January', feb: 'February', mar: 'March', apr: 'April', may: 'May', jun: 'June',
+      jul: 'July', aug: 'August', sep: 'September', oct: 'October', nov: 'November', dec: 'December',
+    },
+    ja: {
+      past: '過去', present: '現在', future: '未来', self: '自分', other: '相手',
+      relation: '繋がり', obstacle: '障害', advice: '導き', outcome: '結果',
+      foundation: '基盤', crown: '可能性', crossing: '課題',
+      recent_past: '近い過去', near_future: '近い未来', environment: '周囲の環境',
+      hopes_fears: '希望と恐れ', significator: '核心',
+    },
+    ko: {
+      past: '과거', present: '현재', future: '미래', self: '자신', other: '상대방',
+      relation: '연결', obstacle: '장애물', advice: '조언', outcome: '결과',
+      foundation: '기반', crown: '가능성', crossing: '도전',
+      recent_past: '가까운 과거', near_future: '가까운 미래', environment: '주변 환경',
+      hopes_fears: '희망과 두려움', significator: '핵심',
+    },
+  };
+
+  const resolvePosLabel = (s: CardReading): string => {
+    // 若呼叫端已翻譯為非中文，直接使用；否則依 positionId 查目標語系對照表
+    if (persona.locale !== 'zh-TW' && persona.locale !== 'zh-CN') {
+      const hasCjk = /[\u4e00-\u9fff]/.test(s.position || '');
+      if (!hasCjk && s.position) return s.position;
+      if (s.positionId && POSITION_FALLBACKS[persona.locale]?.[s.positionId]) {
+        return POSITION_FALLBACKS[persona.locale][s.positionId];
+      }
+    }
+    return s.position;
+  };
+
+  const resolveCardName = (s: CardReading): string => {
+    if (persona.locale === 'en') {
+      return s.card.name || s.card.nameZh;
+    }
+    return s.card.nameZh || s.card.name;
+  };
+
+  const firstPos = spread[0] ? resolvePosLabel(spread[0]) : (POSITION_FALLBACKS[persona.locale]?.past || '過去');
+  const firstCardName = spread[0] ? resolveCardName(spread[0]) : 'The Fool';
+
   const spreadDetails = spread.map(s =>
-    `${s.position}: ${s.card.nameZh} (${s.isReversed ? L.reversed : L.upright})`
+    `${resolvePosLabel(s)}: ${resolveCardName(s)} (${s.isReversed ? L.reversed : L.upright})`
   ).join('\n');
 
   return `你是一位資深的塔羅解讀師「${persona.name}」，擅長用溫暖真誠的現代白話為人解惑。
@@ -197,13 +256,14 @@ ${spreadDetails}
 【${persona.name}的解讀聖律 —— 請嚴格執行排版】
 
 1. **結構分明 (嚴格使用 Markdown)**:
+   - **語言鐵律**：**所有標題（包含牌位名稱、隱喻標題、牌名、正逆位標籤、副標題、最終神諭）與全部內文都必須 100% 使用「${persona.lang}」輸出，嚴禁夾雜其他語言字詞。**
    - **第一段 (導讀)**: 必須以「${L.opening}」這段優美的文字開頭。
    - **單張解讀**: 請為每張牌建立極具儀式感的區塊。
      **核心要求：**
-     - **主標題 (h2)**：格式為「牌位：隱喻標題 —— 牌名 (${L.upright}/${L.reversed})」。**嚴禁出現【】或()括號包圍整個標題**。
+     - **主標題 (h2)**：格式為「牌位${L.colon}${L.sampleMeta}${L.dash}牌名 (${L.upright}/${L.reversed})」。**嚴禁出現【】或()括號包圍整個標題**。
      - **副標題 (h3)**：僅限「${L.essence}」與「${L.causality}」。**嚴禁使用左右橫杠（如 — ${L.essence} —）**。
 
-     ## ${spread[0]?.position}：隱喻標題 —— ${spread[0]?.card.nameZh} (${spread[0]?.isReversed ? L.reversed : L.upright})
+     ## ${firstPos}${L.colon}${L.sampleMeta}${L.dash}${firstCardName} (${spread[0]?.isReversed ? L.reversed : L.upright})
 
      ### ${L.essence}
      描述該牌的視覺意象。
@@ -212,7 +272,7 @@ ${spreadDetails}
      對問題「${userQuestion}」的深層剖析。
 
    - 每張牌解讀之間使用 "---" 分隔。
-   - **最終神諭**: 使用 "# ${L.finalOracle}：主題名稱"。
+   - **最終神諭**: 使用 "# ${L.finalOracle}${L.colon}${L.sampleMeta}"。
 
 2. **靈魂染色系統**:
    - 凡涉及「背叛、終結、深淵、恐懼、危險」等詞彙，使用 <span class="highlight-crimson">詞彙</span>。
