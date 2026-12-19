@@ -27,7 +27,7 @@ const DailyCard: React.FC<DailyCardProps> = ({
   onStartReading,
   onViewReading,
 }) => {
-  const { t } = useTranslation(['ui', 'cards']);
+  const { t, i18n } = useTranslation(['ui', 'cards']);
   const { playSound } = useThemedSounds();
 
   // 每日卡：以日期為種子選一張（每天固定，午夜更新）
@@ -97,7 +97,7 @@ const DailyCard: React.FC<DailyCardProps> = ({
   return (
     <div className="w-full max-w-md mx-auto flex flex-col items-center animate-fade-up">
       {/* 日期標題 */}
-      <p className="text-[10px] md:text-xs font-cinzel tracking-[0.5em] text-[#d4af37]/50 uppercase mb-8">
+      <p className="text-[10px] md:text-xs font-cinzel tracking-[0.35em] sm:tracking-[0.5em] text-[#d4af37]/55 uppercase mb-4 sm:mb-7 text-center">
         {new Date().toLocaleDateString(t('app.locale') || 'zh-TW', {
           year: 'numeric', month: 'long', day: 'numeric', weekday: 'long'
         })}
@@ -105,7 +105,7 @@ const DailyCard: React.FC<DailyCardProps> = ({
 
       {/* 每日卡牌 */}
       <div
-        className="relative perspective-3000 w-52 h-80 md:w-64 md:h-[22rem] cursor-pointer select-none"
+        className="relative perspective-3000 w-44 h-[17rem] sm:w-52 sm:h-80 md:w-64 md:h-[22rem] cursor-pointer select-none"
         onClick={handleFlip}
         role="button"
         aria-label={t('daily.flip_card')}
@@ -166,14 +166,14 @@ const DailyCard: React.FC<DailyCardProps> = ({
 
       {/* 下方區域：未翻牌顯示明確引導與略過出口；翻牌後顯示今日指引金句與開始占卜 */}
       {!isFlipped ? (
-        <div className="mt-8 text-center flex flex-col items-center gap-4 animate-fade-up">
+        <div className="mt-5 sm:mt-8 text-center flex flex-col items-center gap-3 sm:gap-4 animate-fade-up">
           <p className="text-[#d4af37]/75 text-xs font-cinzel tracking-[0.35em] uppercase">
             {t('daily.todays_guidance')}
           </p>
           <button
             type="button"
             onClick={handleFlip}
-            className="px-8 py-3.5 rounded-full gold-button text-black font-cinzel font-black tracking-[0.25em] hover:scale-105 active:scale-95 transition-all shadow-[0_10px_30px_rgba(0,0,0,0.5)]"
+            className="px-8 py-3 sm:py-3.5 rounded-full gold-button text-black font-cinzel font-black tracking-[0.25em] hover:scale-105 active:scale-95 transition-all shadow-[0_10px_30px_rgba(0,0,0,0.5)]"
           >
             ✨ {t('daily.tap_to_reveal')}
           </button>
@@ -186,12 +186,12 @@ const DailyCard: React.FC<DailyCardProps> = ({
           </button>
         </div>
       ) : (
-        <div className={`mt-10 text-center transition-all duration-700 ${showGlow ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4 pointer-events-none'}`}>
-          <p className="text-[#d4af37]/50 text-xs font-cinzel tracking-[0.4em] uppercase mb-3">
+        <div className={`mt-6 sm:mt-10 text-center transition-all duration-700 ${showGlow ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4 pointer-events-none'}`}>
+          <p className="text-[#d4af37]/50 text-xs font-cinzel tracking-[0.4em] uppercase mb-2.5 sm:mb-3">
             {t('daily.todays_guidance')}
           </p>
-          <p className="text-[#f3e5ab] font-lora italic text-lg md:text-xl leading-relaxed mb-8 px-4">
-            「{dailyQuote}」
+          <p className="text-[#f3e5ab] font-lora italic text-base sm:text-lg md:text-xl leading-relaxed mb-6 sm:mb-8 px-4">
+            {i18n.language?.startsWith('en') ? `"${dailyQuote}"` : `「${dailyQuote}」`}
           </p>
 
           <div className="flex flex-col gap-3 items-center">

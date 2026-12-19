@@ -182,6 +182,15 @@ const App: React.FC = () => {
     return () => { active = false; };
   }, []);
 
+  // 切換畫面／登入完成／進入每日指引時自動捲回頂部，避免手機保留登入頁捲動位置導致 AETHERIS 標題被推到螢幕外
+  useEffect(() => {
+    if (appState !== AppState.INTERACTIVE) {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
+    }
+  }, [currentPage, appState, showDailyFirst]);
+
   // 檢查目前登入者是否為管理員（允許管理員在維護模式下預覽通行）
   useEffect(() => {
     let active = true;
@@ -1337,7 +1346,7 @@ const App: React.FC = () => {
   const activeAnnouncement = announcements.find((a) => !dismissedAnnouncementIds.includes(a.id));
 
   return (
-    <div className="min-h-screen flex flex-col items-center py-20 px-4 relative">
+    <div className="min-h-screen flex flex-col items-center pt-16 pb-16 sm:py-20 px-4 relative">
       {/* 📢 後台公告橫幅（若管理員於維護模式預覽則顯示提醒） */}
       {(activeAnnouncement || (maintenanceState.active && isCurrentUserAdmin)) && (
         <div
@@ -1556,11 +1565,11 @@ const App: React.FC = () => {
       )}
 
       {currentPage === 'main' && currentUser && appState === AppState.WELCOME && showDailyFirst && (
-        /* 🎯 冥想式首屏：每日卡入口（設計藍圖核心改造） */
-        <div className="w-full mt-10 md:mt-16 animate-fade-up">
-          <header className="mb-8 md:mb-12 text-center">
-            <h1 className="text-4xl md:text-6xl font-cinzel font-black tracking-tighter gold-text-shimmer mb-2">AETHERIS</h1>
-            <p className="text-[10px] font-cinzel tracking-[0.5em] md:tracking-[1em] text-[#d4af37]/70 uppercase">
+        /* 🎯 冥想式首屏：每日卡入口（手機首屏將 AETHERIS 標題置於頂部可視區，全畫面一屏呈現） */
+        <div className="w-full mt-1 sm:mt-8 animate-fade-up">
+          <header className="mb-4 sm:mb-8 md:mb-10 text-center">
+            <h1 className="text-3xl sm:text-5xl md:text-6xl font-cinzel font-black tracking-tighter gold-text-shimmer mb-1.5">AETHERIS</h1>
+            <p className="text-[10px] font-cinzel tracking-[0.45em] md:tracking-[1em] text-[#d4af37]/70 uppercase">
               {t('app.subtitle')}
             </p>
           </header>
