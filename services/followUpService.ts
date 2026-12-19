@@ -130,6 +130,47 @@ export const getUserReadings = async (
 };
 
 /**
+ * 取得用戶的占卜總次數（雲端 readings 資料表精確計數）
+ */
+export const getUserReadingsCount = async (userId: string): Promise<number> => {
+    try {
+        const { count, error } = await supabase
+            .from('readings')
+            .select('id', { count: 'exact', head: true })
+            .eq('user_id', userId);
+
+        if (error) {
+            return 0;
+        }
+
+        return count || 0;
+    } catch {
+        return 0;
+    }
+};
+
+/**
+ * 刪除用戶的單筆雲端占卜記錄
+ */
+export const deleteUserReading = async (readingId: string, userId: string): Promise<boolean> => {
+    try {
+        const { error } = await supabase
+            .from('readings')
+            .delete()
+            .eq('id', readingId)
+            .eq('user_id', userId);
+
+        if (error) {
+            console.warn('[FollowUpService] deleteUserReading failed:', error.message);
+            return false;
+        }
+        return true;
+    } catch {
+        return false;
+    }
+};
+
+/**
  * 取得單一占卜記錄
  */
 export const getReading = async (readingId: string): Promise<Reading | null> => {

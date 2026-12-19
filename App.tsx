@@ -30,6 +30,7 @@ import {
   shareNativeText,
 } from './services/mobileService';
 import { saveReading } from './services/historyService';
+import { saveReading as saveCloudReading } from './services/followUpService';
 import { checkFreeQuota, consumeFreeReading } from './services/userService';
 import { generateFreeReading } from './services/oracleService';
 import { marked } from 'marked';
@@ -900,12 +901,6 @@ const App: React.FC = () => {
 
       if (useFullAiEngine) {
         // VIP / 點數用戶：使用 AI 全程深度串流解讀（搭配零閃爍逐字平滑打字機佇列）
-        if (currentUser?.isVip && currentUser?.supabaseId) {
-          void supabase.rpc('increment_user_reading_usage', {
-            p_user_id: currentUser.supabaseId,
-            p_consume_free: false,
-          });
-        }
         const localizedSpreadForAi = spread.map((s, idx) => {
           const posKey = s.positionId || mapPositionToKey(s.position, idx);
           return {
@@ -1061,17 +1056,18 @@ const App: React.FC = () => {
         scrollIfNearBottom(true);
       }
 
-      // 自動儲存占卜記錄到本地
+      // 自動儲存完整占卜記錄到本地 + 雲端 Supabase readings（同步驅動個人中心累計次數與占卜紀錄）
       if (!hasRecordedRef.current && fullText) {
         hasRecordedRef.current = true;
+        const effectiveQuestion = localizeKnownQuestion(question);
         const cardsForRecord = spread.map(s => ({
           name: s.card.name,
           nameZh: s.card.nameZh,
           position: s.position,
           isReversed: s.isReversed
         }));
-        const interpretationSummary = fullText.substring(0, 200);
-        saveReading(question, cardsForRecord, currentUser?.theme || AppTheme.BAROQUE, interpretationSummary);
+        // 本地保存完整解讀（上限 15,000 字），讓個人中心／歷史面板可直接完整重溫
+        saveReading(effectiveQuestion, cardsForRecord, currentUser?.theme || AppTheme.BAROQUE, fullText.slice(0, 15000));
 
         // 📊 寫入後台流量分析占卜統計（牌陣熱度 + 每日占卜趨勢 + 問題類別）
         const recordedSpreadDef = selectedSpreadId
@@ -1083,8 +1079,34 @@ const App: React.FC = () => {
               : spread.length === 12 ? 'yearly'
                 : 'three_card'
         );
-        const analyticsCategory = recordedSpreadDef?.category || detectScenario(question) || 'general';
+        const analyticsCategory = recordedSpreadDef?.category || detectScenario(effectiveQuestion) || 'general';
         void logReading(currentUser?.supabaseId || null, analyticsSpreadType, analyticsCategory);
+
+        // ☁️ 寫入 Supabase readings 雲端占卜紀錄，並確保累計占卜次數準確遞增
+        if (currentUser?.supabaseId) {
+          const cloudCards = spread.map((s, idx) => ({
+            cardId: s.card.id,
+            isReversed: s.isReversed,
+            position: s.positionId || mapPositionToKey(s.position, idx),
+          }));
+          void saveCloudReading(
+            currentUser.supabaseId,
+            analyticsSpreadType,
+            cloudCards,
+            fullText,
+            useFullAiEngine ? 'ai' : 'oracle',
+            effectiveQuestion,
+            analyticsCategory
+          ).then((savedId) => {
+            // 若雲端 readings 寫入失敗（或資料表尚未建立），改走 RPC 補記累計占卜次數
+            if (!savedId && currentUser.supabaseId) {
+              void supabase.rpc('increment_user_reading_usage', {
+                p_user_id: currentUser.supabaseId,
+                p_consume_free: false,
+              });
+            }
+          });
+        }
       }
     } catch (error) {
       skipTypewriterRef.current = true;
